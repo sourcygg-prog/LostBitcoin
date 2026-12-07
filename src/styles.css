@@ -329,3 +329,35 @@ kbd { font-family: var(--sans); font-size: 0.72rem; font-weight: 600; letter-spa
   .end-stats { grid-template-columns: 1fr; gap: 1rem; }
   .restore-slots { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Touch-Steuerung (Tablet / Handy) ---------- */
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+body.touch canvas { touch-action: none; }
+body.touch input { -webkit-user-select: text; user-select: text; }
+#touch { position: fixed; inset: 0; z-index: 11; display: none; }
+#touch.on { display: block; }
+#touch .t-look { position: absolute; inset: 0; touch-action: none; }
+#touch .t-stick { position: absolute; left: 0; top: 0; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.22); background: radial-gradient(circle, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+  opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+#touch .t-stick.active { opacity: 1; }
+#touch .t-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
+  background: rgba(232,165,75,0.35); border: 1.5px solid rgba(232,165,75,0.8); box-shadow: 0 0 18px rgba(232,165,75,0.3); }
+#touch .t-btns { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: 64px 64px; gap: 12px; }
+#touch .t-btns .t-use { grid-column: 3; grid-row: 1 / span 2; width: 64px; height: 140px; border-radius: 32px; font-size: 1.5rem; }
+#touch button { font: 600 1.25rem var(--sans, Inter, sans-serif); color: #f3ead9; background: rgba(12,16,24,0.42);
+  border: 1.5px solid rgba(255,255,255,0.22); border-radius: 50%; width: 64px; height: 64px; touch-action: none;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-tap-highlight-color: transparent; }
+#touch button.down { background: rgba(232,165,75,0.4); border-color: rgba(232,165,75,0.9); color: #fff; }
+#touch .t-top { position: absolute; right: calc(18px + env(safe-area-inset-right)); top: calc(88px + env(safe-area-inset-top)); display: flex; gap: 10px; }
+#touch .t-sm { width: 48px; height: 48px; font-size: 0.95rem; border-radius: 14px; }
+body.touch .prompt { top: auto; bottom: 26%; }
+body.touch .keypad-hint, body.touch .pc-hint { cursor: pointer; padding: 10px 16px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; background: rgba(0,0,0,0.35); }
+body.touch .note-hint, body.touch .intro-skip, body.touch .journal-foot { font-size: 0; }
+body.touch .note-hint::after { content: 'Tippen zum Schließen'; font-size: 0.8rem; }
+body.touch .intro-skip::after { content: 'Tippen zum Überspringen'; font-size: 0.8rem; }
+body.touch .keypad-hint { font-size: 0; }
+body.touch .keypad-hint::after { content: 'Abbrechen'; font-size: 0.85rem; }
+body.touch .pc-hint { font-size: 0; }
+body.touch .pc-hint::after { content: 'Computer verlassen'; font-size: 0.85rem; }

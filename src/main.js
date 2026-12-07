@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Renderer } from './core/renderer.js';
 import { Input } from './core/input.js';
+import { TouchControls, isTouchDevice } from './core/touch.js';
 import { audio } from './core/audio.js';
 import { tweens } from './core/tween.js';
 import { wait, damp, mulberry32 } from './core/utils.js';
@@ -30,13 +31,19 @@ class Game {
     this.mode = 'loading';
     this.clock = new THREE.Clock();
     this.time = 0;
-    this.noLock = params.has('nolock');
+    this.isTouch = isTouchDevice() || params.has('touch');
+    this.noLock = params.has('nolock') || this.isTouch;
     this.fpsAcc = 0; this.fpsFrames = 0;
   }
 
   async boot() {
     const ui = (this.ui = new UI());
     loadSettings();
+    if (this.isTouch) {
+      let stored = null;
+      try { stored = localStorage.getItem('zwoelfwoerter.settings.v1'); } catch (e) { /* ignoriert */ }
+      if (!stored) settings.quality = 'medium';
+    }
     ui.setTip(TIPS[Math.floor(Math.random() * TIPS.length)]);
     if (!this._webglOK()) { ui.show('#unsupported'); ui.hide('#loading'); return; }
 
@@ -150,6 +157,9 @@ class Game {
       if (!ui.hasModal) this.openPause();
     };
     $('#clicklock').addEventListener('click', () => { ui.hide('#clicklock'); this.lock(); });
+    // Kein Pointer-Lock möglich (z. B. iPad): auf Touch-Steuerung umschalten statt endlos „Klicken“ anzuzeigen
+    input.onLockError = () => { if (navigator.maxTouchPoints > 0 && !this.touch) { this.enableTouch(); ui.hide('#clicklock'); } };
+    if (this.isTouch) this.enableTouch();
 
     // Globale Tasten (nach Input registriert, damit hier „verbrauchte“ Tasten gelöscht werden können)
     window.addEventListener('keydown', (e) => this._onKey(e));
@@ -186,6 +196,12 @@ class Game {
     if (this.mode !== 'play' || this.ui.hasModal) return;
     this.input.pressed.clear();
     this.lock();
+  }
+
+  enableTouch() {
+    this.isTouch = true;
+    this.noLock = true;
+    if (!this.touch) this.touch = new TouchControls(this.input, () => { if (this.mode === 'intro') this._skipIntro = true; });
   }
 
   lock() {
@@ -304,7 +320,10 @@ class Game {
     if (!fromSave) {
       audio.carDoor();
       setTimeout(() => ui.subtitle('Da oben ist die Hütte. Elias hat gesagt, der Briefkasten steht an der Einfahrt.', 5), 1800);
-      setTimeout(() => ui.tutorial([['W A S D', 'Bewegen'], ['Maus', 'Umsehen'], ['E', 'Interagieren'], ['F', 'Taschenlampe'], ['Tab', 'Notizbuch']]), 2500);
+      const tut = this.isTouch
+        ? [['Links ziehen', 'Bewegen'], ['Rechts wischen', 'Umsehen'], ['E', 'Interagieren (halten)'], ['◐', 'Taschenlampe'], ['☰', 'Notizbuch']]
+        : [['W A S D', 'Bewegen'], ['Maus', 'Umsehen'], ['E', 'Interagieren'], ['F', 'Taschenlampe'], ['Tab', 'Notizbuch']];
+      setTimeout(() => ui.tutorial(tut), 2500);
       saveGame(p);
     } else ui.subtitle('Weiter geht’s.', 2.5);
     this.lock();
@@ -433,6 +452,7 @@ class Game {
         ui.updateCompass(player.yaw, bearing);
       }
     }
+    if (this.touch) this.touch.sync(playing && !ui.hasModal);
     world.update(dt, this.time);
     updateSparkles(this.time, camera.position);
     this._updateSmoke(dt);

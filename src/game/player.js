@@ -145,6 +145,7 @@ export class Player {
       if (inp.down('KeyS') || inp.down('ArrowDown')) mz += 1;
       if (inp.down('KeyA') || inp.down('ArrowLeft')) mx -= 1;
       if (inp.down('KeyD') || inp.down('ArrowRight')) mx += 1;
+      mx += inp.stickX || 0; mz += inp.stickY || 0;
       sprint = inp.down('ShiftLeft') || inp.down('ShiftRight');
       crouch = inp.down('ControlLeft') || inp.down('KeyC');
       if (inp.hit('Space') && this.grounded) { this.vel.y = 4.6; this.grounded = false; }
@@ -152,7 +153,7 @@ export class Player {
     } else inp.consumeMouse();
 
     const len = Math.hypot(mx, mz);
-    if (len > 0) { mx /= len; mz /= len; }
+    if (len > 1) { mx /= len; mz /= len; }
     const speed = crouch ? 1.5 : sprint && mz < 0 ? 4.7 : 2.7;
     // Physik in Unterschritten (stabil auch bei niedriger Bildrate)
     const n = Math.max(1, Math.ceil(dt / 0.025));

@@ -5,6 +5,8 @@ export class Input {
     this.keys = new Set();
     this.pressed = new Set();
     this.mouseDX = 0; this.mouseDY = 0;
+    this.stickX = 0; this.stickY = 0;
+    this.onLockError = null;
     this.locked = false;
     this.mouseDown = false;
     this.enabled = true;
@@ -26,6 +28,7 @@ export class Input {
     });
     canvas.addEventListener('mousedown', () => { this.mouseDown = true; this.pressed.add('Mouse0'); });
     window.addEventListener('mouseup', () => { this.mouseDown = false; });
+    document.addEventListener('pointerlockerror', () => this.onLockError && this.onLockError());
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       this.onLockChange && this.onLockChange(this.locked);
