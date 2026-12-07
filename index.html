@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZWÖLF WÖRTER</title>
+  <meta name="description" content="Ein First-Person-Krypto-Mystery im Browser. Finde die zwölf verlorenen Wörter." />
+  <meta name="theme-color" content="#07090d" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307090d'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23e8a54b' font-family='Georgia'%3E12%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- Ladebildschirm -->
+  <section id="loading" class="screen visible">
+    <div class="loading-inner">
+      <div class="logo-small">ZWÖLF WÖRTER</div>
+      <div class="loading-bar"><div class="loading-fill"></div></div>
+      <div class="loading-status">Initialisiere …</div>
+      <div class="loading-tip"></div>
+    </div>
+    <div class="loading-start hidden">
+      <button class="btn-primary" id="btn-start">Klicken, um zu beginnen</button>
+      <div class="loading-hint">Kopfhörer empfohlen · Maus &amp; Tastatur</div>
+    </div>
+  </section>
+
+  <!-- Hauptmenü -->
+  <section id="menu" class="screen">
+    <div class="menu-shade"></div>
+    <div class="menu-content">
+      <div class="title-block">
+        <div class="title-kicker">Ein Krypto-Mystery</div>
+        <h1 class="title">ZWÖLF<br/>WÖRTER</h1>
+        <div class="title-rule"></div>
+      </div>
+      <nav class="menu-list" id="menu-list">
+        <button data-action="continue" id="btn-continue">Fortsetzen<span class="sub" id="continue-sub"></span></button>
+        <button data-action="new">Neues Spiel</button>
+        <button data-action="settings">Einstellungen</button>
+        <button data-action="controls">Steuerung</button>
+        <button data-action="credits">Mitwirkende</button>
+      </nav>
+    </div>
+    <div class="menu-footer">v1.0 · Browser Edition · Alle Grafiken &amp; Sounds werden in Echtzeit erzeugt</div>
+  </section>
+
+  <!-- Bestätigungsdialog -->
+  <section id="confirm" class="screen modal">
+    <div class="panel small">
+      <h2 id="confirm-title">Bist du sicher?</h2>
+      <p id="confirm-text"></p>
+      <div class="panel-actions">
+        <button class="btn-ghost" id="confirm-no">Abbrechen</button>
+        <button class="btn-primary" id="confirm-yes">Bestätigen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Einstellungen -->
+  <section id="settings" class="screen modal">
+    <div class="panel wide">
+      <div class="panel-head">
+        <h2>Einstellungen</h2>
+        <div class="tabs" id="settings-tabs">
+          <button data-tab="grafik" class="active">Grafik</button>
+          <button data-tab="audio">Audio</button>
+          <button data-tab="steuerung">Steuerung</button>
+          <button data-tab="spiel">Spiel</button>
+        </div>
+      </div>
+      <div class="panel-body" id="settings-body"></div>
+      <div class="panel-actions">
+        <button class="btn-ghost" id="settings-reset">Standard</button>
+        <button class="btn-primary" id="settings-close">Fertig</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Steuerung -->
+  <section id="controls" class="screen modal">
+    <div class="panel">
+      <h2>Steuerung</h2>
+      <div class="controls-grid">
+        <kbd>W A S D</kbd><span>Bewegen</span>
+        <kbd>Maus</kbd><span>Umsehen</span>
+        <kbd>Shift</kbd><span>Sprinten</span>
+        <kbd>Strg / C</kbd><span>Ducken</span>
+        <kbd>Leertaste</kbd><span>Springen</span>
+        <kbd>E</kbd><span>Interagieren (bei manchen Objekten halten)</span>
+        <kbd>F</kbd><span>Taschenlampe</span>
+        <kbd>Tab / J</kbd><span>Notizbuch</span>
+        <kbd>Esc</kbd><span>Pause</span>
+      </div>
+      <div class="panel-actions"><button class="btn-primary" data-close>Zurück</button></div>
+    </div>
+  </section>
+
+  <!-- Credits -->
+  <section id="credits" class="screen modal">
+    <div class="panel">
+      <h2>Mitwirkende</h2>
+      <div class="credits-text">
+        <p><strong>ZWÖLF WÖRTER</strong><br/>Ein Browser-Spiel über Erinnerung, Freundschaft und zwölf Wörter.</p>
+        <p>Programmierung, Welt, Sounddesign &amp; Musik<br/><span class="muted">komplett prozedural – ohne externe Assets</span></p>
+        <p>Technik<br/><span class="muted">three.js · WebGL · Web Audio API</span></p>
+        <p>Schriften<br/><span class="muted">Cormorant Garamond, Inter, Caveat, JetBrains Mono (Google Fonts)</span></p>
+        <p class="muted">Alle Personen und Orte sind frei erfunden.</p>
+      </div>
+      <div class="panel-actions"><button class="btn-primary" data-close>Zurück</button></div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="pause" class="screen modal">
+    <div class="pause-wrap">
+      <div class="pause-title">Pause</div>
+      <div class="pause-meta" id="pause-meta"></div>
+      <nav class="menu-list compact" id="pause-list">
+        <button data-action="resume">Fortsetzen</button>
+        <button data-action="journal">Notizbuch</button>
+        <button data-action="save">Spiel speichern</button>
+        <button data-action="settings">Einstellungen</button>
+        <button data-action="controls">Steuerung</button>
+        <button data-action="quit">Hauptmenü</button>
+      </nav>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section id="hud" class="hidden">
+    <div class="compass" id="compass"><div class="compass-strip" id="compass-strip"></div><div class="compass-center"></div></div>
+    <div class="objective" id="objective">
+      <div class="objective-label" id="objective-label">Aktuelles Ziel</div>
+      <div class="objective-text" id="objective-text"></div>
+    </div>
+    <div class="word-counter" id="word-counter"><span class="wc-icon">✦</span><span id="wc-num">0</span><span class="wc-total">/12</span><span class="wc-label">Wörter</span></div>
+    <div class="crosshair" id="crosshair"><svg viewBox="0 0 40 40"><circle class="ring-bg" cx="20" cy="20" r="14"/><circle class="ring" id="hold-ring" cx="20" cy="20" r="14"/></svg><div class="dot"></div></div>
+    <div class="prompt" id="prompt"><kbd>E</kbd><span id="prompt-text"></span></div>
+    <div class="marker" id="marker"><div class="marker-diamond"></div><div class="marker-dist" id="marker-dist"></div></div>
+    <div class="subtitle" id="subtitle"></div>
+    <div class="toasts" id="toasts"></div>
+    <div class="word-banner" id="word-banner">
+      <div class="wb-kicker">Seed-Wort gefunden</div>
+      <div class="wb-num" id="wb-num">#1</div>
+      <div class="wb-word" id="wb-word">winter</div>
+      <div class="wb-line"></div>
+    </div>
+    <div class="tutorial" id="tutorial"></div>
+    <div class="save-indicator" id="save-indicator"><span class="spinner"></span>Speichert …</div>
+    <div class="fps" id="fps"></div>
+  </section>
+
+  <!-- Notizbuch -->
+  <section id="journal" class="screen modal">
+    <div class="journal">
+      <div class="journal-head">
+        <h2>Notizbuch</h2>
+        <div class="tabs" id="journal-tabs">
+          <button data-tab="ziele" class="active">Ziele</button>
+          <button data-tab="woerter">Seed-Wörter</button>
+          <button data-tab="items">Inventar</button>
+          <button data-tab="notizen">Notizen</button>
+        </div>
+        <button class="close-x" data-close aria-label="Schließen">✕</button>
+      </div>
+      <div class="journal-body" id="journal-body"></div>
+      <div class="journal-foot"><kbd>Tab</kbd> / <kbd>Esc</kbd> schließen</div>
+    </div>
+  </section>
+
+  <!-- Notiz-Leser -->
+  <section id="note" class="screen modal">
+    <div class="paper">
+      <div class="paper-date" id="note-date"></div>
+      <div class="paper-title" id="note-title"></div>
+      <div class="paper-body" id="note-body"></div>
+    </div>
+    <div class="note-hint"><kbd>E</kbd> / <kbd>Esc</kbd> / Klick: Schließen</div>
+  </section>
+
+  <!-- Safe-Tastenfeld -->
+  <section id="keypad" class="screen modal">
+    <div class="keypad">
+      <div class="keypad-brand">SECURA·4</div>
+      <div class="keypad-display" id="keypad-display">- - - -</div>
+      <div class="keypad-grid" id="keypad-grid"></div>
+      <div class="keypad-hint">Ziffern tippen oder klicken · <kbd>Esc</kbd> abbrechen</div>
+    </div>
+  </section>
+
+  <!-- Computer -->
+  <section id="pc" class="screen modal">
+    <div class="crt">
+      <div class="crt-screen" id="pc-screen"></div>
+      <div class="crt-scan"></div>
+      <div class="crt-glow"></div>
+    </div>
+    <div class="pc-hint"><kbd>Esc</kbd> Computer verlassen</div>
+  </section>
+
+  <!-- Intro -->
+  <section id="intro" class="screen">
+    <div class="intro-lines" id="intro-lines"></div>
+    <div class="intro-skip">Leertaste: Überspringen</div>
+  </section>
+
+  <!-- Ende -->
+  <section id="ending" class="screen">
+    <div class="ending-stage" id="ending-stage"></div>
+  </section>
+
+  <!-- Klick zum Weiterspielen -->
+  <section id="clicklock" class="screen">
+    <div class="clicklock-inner">Klicken, um weiterzuspielen</div>
+  </section>
+
+  <section id="unsupported" class="screen">
+    <div class="panel small">
+      <h2>Hinweis</h2>
+      <p id="unsupported-text">Dieses Spiel benötigt einen Desktop-Browser mit WebGL, Maus und Tastatur.</p>
+    </div>
+  </section>
+
+  <div id="fade"></div>
+  <div id="vignette-hurt"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

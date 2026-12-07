@@ -1,0 +1,19 @@
+// Zentrale Positionen der Spielwelt (Meter, Y nach oben, Norden = -Z)
+export const FLOOR_Y = 0.35;           // Hüttenboden
+export const CABIN = { minX: -6, maxX: 6, minZ: -5, maxZ: 5, wallH: 2.7 };
+export const PORCH = { minX: -6, maxX: 6, minZ: 5, maxZ: 7.3 };
+export const SHED = { x: 16, z: -8, minX: 14.5, maxX: 17.5, minZ: -9.6, maxZ: -6.4, floorY: 0.12, wallH: 2.3 };
+export const ROAD_Z = 38;
+export const CAR = { x: 9.5, z: 37.2 };
+export const START = { x: 4.4, z: 35.4, yaw: 0.14 };
+export const MAILBOX = { x: 2.1, z: 33.6 };
+export const LAKE = { x: -38, z: -16, r: 14, iceY: -0.55 };
+export const PIER = { x0: -21.2, x1: -30.5, z: -16, w: 1.6, y: 0.08 };
+export const DOGHOUSE = { x: -9.5, z: 4.5 };
+export const BIRDHOUSE = { x: 7.4, z: 9.2 };
+export const WOODPILE = { x: -2.5, z: -6.6 };
+export const WORLD_RADIUS = 62;
+
+export const LAKE_PATH = [[-6.8, 6.5], [-12, 0], [-17, -9], [-21, -15.5]];
+export const CABIN_PATH = [[0.6, 33.5], [0.4, 24], [-0.4, 15], [0, 7.6]];
+export const SHED_PATH = [[6.5, 6], [11, 0], [13.6, -6]];
