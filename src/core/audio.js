@@ -13,7 +13,13 @@ export class AudioEngine {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const ctx = (this.ctx = new AC());
+    // iOS/iPadOS: als Medienwiedergabe kennzeichnen, damit der Ton auch bei Stummschalter läuft
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ältere Safari-Version */ }
+    const ctx = (this.ctx = new AC({ latencyHint: 'interactive' }));
+    // Safari setzt den Kontext beim Wechsel in den Hintergrund aus – beim nächsten Tippen fortsetzen
+    const resume = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+    ['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, resume, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
     this.comp = ctx.createDynamicsCompressor();
     this.comp.threshold.value = -14; this.comp.ratio.value = 4;
     this.master = ctx.createGain();
@@ -202,6 +208,15 @@ export class AudioEngine {
     });
   }
   stinger(kind = 'objective') {
+    if (kind === 'achievement') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone({ type: 'sine', freq: f, dur: 1.4, gain: 0.06, when: i * 0.07, attack: 0.01, reverb: 0.7, bus: this.musicBus }));
+      this.tone({ type: 'triangle', freq: 1567.98, dur: 1.8, gain: 0.02, when: 0.3, reverb: 0.9, bus: this.musicBus });
+      return;
+    }
+    if (kind === 'memory') {
+      [392, 493.88, 587.33].forEach((f, i) => this.tone({ type: 'sine', freq: f, dur: 2.6, gain: 0.05, when: i * 0.12, attack: 0.05, reverb: 0.9, bus: this.musicBus }));
+      return;
+    }
     if (kind === 'objective') {
       this.tone({ type: 'sine', freq: 293.66, dur: 2.5, gain: 0.07, attack: 0.4, reverb: 0.8, bus: this.musicBus });
       this.tone({ type: 'sine', freq: 440, dur: 2.5, gain: 0.05, attack: 0.4, reverb: 0.8, when: 0.15, bus: this.musicBus });
@@ -239,6 +254,43 @@ export class AudioEngine {
     // finaler Akkord beim Wiederherstellen
     const ch = [146.83, 220, 293.66, 369.99, 440, 587.33];
     ch.forEach((f, i) => this.tone({ type: 'sine', freq: f, dur: 7, gain: 0.07, attack: 2.5, when: i * 0.05, reverb: 1, bus: this.musicBus }));
+  }
+
+  // Anrufbeantworter: Klacken, Bandrauschen, Pieptöne
+  machineBeep(long = false) { this.tone({ type: 'sine', freq: long ? 880 : 1000, dur: long ? 0.6 : 0.18, gain: 0.07, reverb: 0.15 }); }
+  tape(dur) {
+    if (!this.ready) return;
+    this.thump(0.25);
+    this.noise({ dur, type: 'bandpass', freq: 3500, Q: 0.6, gain: 0.025, attack: 0.1, reverb: 0.05 });
+    this.noise({ dur, type: 'lowpass', freq: 180, gain: 0.05, attack: 0.1, buffer: 'brown', reverb: 0 });
+  }
+  // gedämpfte „Stimme“ aus dem Lautsprecher (unverständliches Murmeln unter den Untertiteln)
+  voice(dur) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.Q.value = 6;
+    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.Q.value = 2; f2.frequency.value = 1800;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const tel = ctx.createBiquadFilter(); tel.type = 'highpass'; tel.frequency.value = 350;
+    o.connect(f1).connect(g); o.connect(f2).connect(g);
+    g.connect(tel).connect(this.sfxBus);
+    let t = t0;
+    while (t < t0 + dur) {
+      const syl = 0.09 + Math.random() * 0.16;
+      o.frequency.setTargetAtTime(105 + Math.random() * 40, t, 0.03);
+      f1.frequency.setTargetAtTime(400 + Math.random() * 600, t, 0.02);
+      g.gain.setTargetAtTime(Math.random() < 0.12 ? 0 : 0.05 + Math.random() * 0.04, t, 0.02);
+      t += syl;
+      if (Math.random() < 0.08) { g.gain.setTargetAtTime(0, t, 0.03); t += 0.25; }
+    }
+    g.gain.setTargetAtTime(0, t0 + dur, 0.05);
+    o.start(t0); o.stop(t0 + dur + 0.5);
+  }
+  breath(gain = 0.04) { this.noise({ dur: 0.9, type: 'bandpass', freq: 900, freqEnd: 500, Q: 0.7, gain, attack: 0.25, reverb: 0.05 }); }
+  shimmer() {
+    // schwebender Klang für das Nordlicht
+    [587.33, 880, 1174.66, 1318.5, 1760].forEach((f, i) => this.tone({ type: 'sine', freq: f, dur: 9, gain: 0.025, attack: 3, when: i * 0.6, reverb: 1, bus: this.musicBus, detune: (Math.random() - 0.5) * 12 }));
   }
 
   // ---------- Loops ----------

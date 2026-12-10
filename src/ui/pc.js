@@ -68,6 +68,7 @@ export class PC {
       if (v === PC_PASSWORD) {
         state.flags.pcLogin = true;
         audio.keySuccess();
+        if (this.wrong === 0) this.game.progress.unlock('pass1');
         this.game.story.refresh();
         this.game.autosave();
         this.game.updatePCScreen();
@@ -113,7 +114,7 @@ export class PC {
     if (app === 'diary') {
       const c = this.window('tagebuch.txt – Editor', null);
       c.textContent = NOTES.pcDiary.body;
-      if (!state.notes.includes('pcDiary')) { state.notes.push('pcDiary'); this.game.autosave(); }
+      if (!state.notes.includes('pcDiary')) { state.notes.push('pcDiary'); this.game.progress.checkNotes(); this.game.autosave(); }
     } else if (app === 'log') {
       const c = this.window('mining_log.txt – Editor', null);
       c.textContent = MINING_LOG;
@@ -244,7 +245,7 @@ export class PC {
       this._restoring = false;
       state.flags.restored = true;
       this.game.ui.closeAll();
-      this.game.startEnding();
+      this.game.onRestored();
     });
   }
 }

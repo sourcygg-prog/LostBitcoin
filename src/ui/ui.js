@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { audio } from '../core/audio.js';
 import { state, settings, defaultSettings, saveSettings, WORDS, wordsFound, SAFE_CODE } from '../game/state.js';
-import { NOTES, HINTS } from '../game/content.js';
+import { NOTES, HINTS, ACHIEVEMENTS, MEMORIES } from '../game/content.js';
+import { achievements } from '../game/state.js';
+import { memoryCanvas } from '../world/extras.js';
 import { QUALITY } from '../core/renderer.js';
 import { formatTime } from '../core/utils.js';
 
@@ -135,6 +137,7 @@ export class UI {
       }
       row('Grafikqualität', 'Schatten, Bloom, Auflösung, Schneedichte', seg);
       row('Sichtfeld (FOV)', '', range('fov', 55, 100, 1, (v) => `${Math.round(v)}°`));
+      row('Dynamische Auflösung', 'Senkt die Auflösung kurzzeitig, wenn die Bildrate einbricht', toggle('dynamicRes'));
       row('FPS anzeigen', '', toggle('showFps'));
     } else if (tab === 'audio') {
       row('Gesamtlautstärke', '', range('master', 0, 1, 0.01));
@@ -144,9 +147,11 @@ export class UI {
       row('Mausempfindlichkeit', '', range('sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)));
       row('Y-Achse invertieren', '', toggle('invertY'));
       row('Kopfbewegung', 'Wippen der Kamera beim Gehen', toggle('headBob'));
+      row('Touch-Empfindlichkeit', 'Umsehen per Wischen (iPad & Smartphone)', range('touchSensitivity', 0.4, 2.5, 0.05, (v) => v.toFixed(2)));
     } else {
       row('Zielmarkierungen', 'Zeigt das aktuelle Ziel im Raum und auf dem Kompass', toggle('markers'));
       row('Untertitel-Hintergrund', 'Bessere Lesbarkeit der Gedanken', toggle('subtitles'));
+      row('Denkanstöße', 'Nach längerem Suchen ein sanfter Hinweis als Gedanke', toggle('autoHints'));
     }
   }
 
@@ -199,6 +204,47 @@ export class UI {
     $('#toasts').appendChild(t);
     setTimeout(() => t.classList.add('out'), 3800);
     setTimeout(() => t.remove(), 4500);
+  }
+
+  // ---------- Erfolge ----------
+  achievement(def) {
+    (this._achQ || (this._achQ = [])).push(def);
+    if (!this._achBusy) this._nextAch();
+  }
+  _nextAch() {
+    const def = this._achQ.shift();
+    if (!def) { this._achBusy = false; return; }
+    this._achBusy = true;
+    $('#ach-ic').textContent = def.icon;
+    $('#ach-t').textContent = def.title;
+    $('#ach-d').textContent = def.desc;
+    const t = $('#ach-toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 4200);
+    setTimeout(() => this._nextAch(), 4900);
+  }
+  openAchievements() {
+    const list = $('#ach-list');
+    list.innerHTML = '';
+    let n = 0;
+    for (const a of ACHIEVEMENTS) {
+      const on = !!achievements[a.id];
+      if (on) n++;
+      const d = document.createElement('div');
+      d.className = 'ach-item' + (on ? ' on' : '');
+      d.innerHTML = '<div class="i"></div><div><div class="t"></div><div class="d"></div></div>';
+      d.querySelector('.i').textContent = on ? a.icon : '🔒';
+      d.querySelector('.t').textContent = a.title;
+      d.querySelector('.d').textContent = on || !a.secret ? a.desc : 'Geheim – spiel weiter.';
+      list.appendChild(d);
+    }
+    $('#ach-count').textContent = `${n} von ${ACHIEVEMENTS.length} freigeschaltet`;
+    this.push('#achievements');
+  }
+  setAchievementSub() {
+    const n = ACHIEVEMENTS.filter((a) => achievements[a.id]).length;
+    const el = $('#ach-sub');
+    if (el) el.textContent = n ? `${n}/${ACHIEVEMENTS.length}` : '';
   }
 
   wordBanner(n, word) {
@@ -299,6 +345,7 @@ export class UI {
     const body = $('#journal-body');
     body.innerHTML = '';
     const story = this._story;
+    const statsText = () => `Spielzeit ${formatTime(state.time)} · ${state.notes.length} Notizen gelesen · ${state.memories.length}/${MEMORIES.length} Erinnerungen · ${state.hintCount} ${state.hintCount === 1 ? 'Hinweis' : 'Hinweise'} genutzt`;
     if (tab === 'ziele') {
       const o = story.objective();
       const sec = document.createElement('div'); sec.className = 'j-section';
@@ -314,8 +361,40 @@ export class UI {
         sec2.querySelector('ul').appendChild(li);
       }
       body.appendChild(sec2);
+      const prog = this.progress;
+      if (prog) {
+        const targets = prog.targets();
+        if (targets.length) {
+          const sh = document.createElement('div'); sh.className = 'j-section';
+          sh.innerHTML = '<h3>Hinweise</h3><p class="muted" style="margin-bottom:0.6rem">Steckst du fest? Jeder Hinweis verrät ein bisschen mehr. Der letzte ist die Lösung.</p>';
+          for (const t of targets.slice(0, 6)) {
+            const lv = prog.level(t.key);
+            const r = document.createElement('div'); r.className = 'hint-row';
+            r.innerHTML = '<div class="hint-head"><span class="l"></span><button class="hint-btn"></button></div><div class="hint-tiers"></div>';
+            r.querySelector('.l').textContent = t.label;
+            const btn = r.querySelector('.hint-btn');
+            const tiers = r.querySelector('.hint-tiers');
+            const paint = () => {
+              const l = prog.level(t.key);
+              tiers.innerHTML = '';
+              t.tiers.slice(0, l).forEach((h, i) => { const d = document.createElement('div'); d.textContent = h; if (i === t.tiers.length - 1) d.className = 'sol'; tiers.appendChild(d); });
+              btn.textContent = l >= t.tiers.length ? 'Gelöst' : l === t.tiers.length - 1 ? 'Lösung zeigen' : l ? 'Noch ein Hinweis' : 'Hinweis';
+              btn.disabled = l >= t.tiers.length;
+            };
+            btn.addEventListener('click', () => {
+              prog.reveal(t.key); paint(); audio.paper();
+              const st = document.getElementById('j-stats'); if (st) st.textContent = statsText();
+            });
+            paint();
+            void lv;
+            sh.appendChild(r);
+          }
+          body.appendChild(sh);
+        }
+      }
       const sec3 = document.createElement('div'); sec3.className = 'j-section';
-      sec3.innerHTML = `<h3>Statistik</h3><div class="muted">Spielzeit ${formatTime(state.time)} · ${state.notes.length} Notizen gelesen</div>`;
+      sec3.innerHTML = '<h3>Statistik</h3><div class="muted" id="j-stats"></div>';
+      sec3.querySelector('#j-stats').textContent = statsText();
       body.appendChild(sec3);
     } else if (tab === 'woerter') {
       const p = document.createElement('p'); p.className = 'muted'; p.style.marginBottom = '1rem';
@@ -342,6 +421,28 @@ export class UI {
         const c = document.createElement('div'); c.className = 'item-card';
         c.innerHTML = `<div class="ic">${ic}</div><div><div class="t"></div><div class="d"></div></div>`;
         c.querySelector('.t').textContent = t; c.querySelector('.d').textContent = d;
+        grid.appendChild(c);
+      }
+      body.appendChild(grid);
+    } else if (tab === 'erinnerungen') {
+      const p = document.createElement('p'); p.className = 'muted'; p.style.marginBottom = '1rem';
+      p.textContent = `Elias hat überall alte Polaroids liegen lassen. ${state.memories.length} von ${MEMORIES.length} gefunden.`;
+      body.appendChild(p);
+      const grid = document.createElement('div'); grid.className = 'mem-grid';
+      for (const m of MEMORIES) {
+        const have = state.memories.includes(m.id);
+        const c = document.createElement(have ? 'button' : 'div'); c.className = 'mem-card';
+        if (have) {
+          const img = document.createElement('img'); img.alt = m.title;
+          try { const cv = memoryCanvas(m.id); if (cv) img.src = cv.toDataURL('image/jpeg', 0.8); } catch (e) { /* egal */ }
+          c.appendChild(img);
+          c.addEventListener('click', () => this.onMemory && this.onMemory(m));
+        } else {
+          const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = '?'; c.appendChild(ph);
+        }
+        const t = document.createElement('div'); t.className = 't'; t.textContent = have ? m.title : 'Noch nicht gefunden';
+        const d = document.createElement('div'); d.className = 'd'; d.textContent = have ? m.where : '';
+        c.append(t, d);
         grid.appendChild(c);
       }
       body.appendChild(grid);
@@ -382,6 +483,7 @@ export class UI {
     };
     const check = () => {
       if (code.length < 4 || locked) return;
+      state.stats.safeTries = (state.stats.safeTries || 0) + 1;
       if (code === SAFE_CODE) {
         locked = true;
         disp.classList.add('ok'); disp.textContent = 'O F F E N';

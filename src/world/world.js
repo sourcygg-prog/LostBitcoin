@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Weltkontext: Kollision, Böden, Interaktionen, Referenzen auf animierbare Objekte
 export class World {
@@ -61,6 +62,107 @@ export class World {
 
   onUpdate(fn) { this.updaters.push(fn); }
   update(dt, t) { for (const fn of this.updaters) fn(dt, t); }
+
+  // Fasst unbewegliche Meshes mit gleichem Material zu wenigen großen Meshes zusammen.
+  // „Anker“ sind alle Objekte, die in refs stehen oder interaktiv sind – sie können sich bewegen
+  // oder ausgeblendet werden. Meshes werden nur mit Geschwistern desselben Ankers zusammengelegt
+  // (im lokalen Raum des Ankers), statische Welt-Meshes zusätzlich pro Raster-Zelle.
+  mergeStatic(root, protectedMats = [], cell = 14) {
+    const anchors = new Set();
+    const keepMats = new Set(protectedMats);
+    const seen = new Set();
+    const scan = (v, depth) => {
+      if (!v || typeof v !== 'object' || depth > 4 || seen.has(v)) return;
+      seen.add(v);
+      if (v.isObject3D) { anchors.add(v); return; }
+      if (v.isMaterial) { keepMats.add(v); return; }
+      if (v.isTexture || v.isBufferGeometry || v instanceof HTMLCanvasElement) return;
+      for (const k of Object.keys(v)) scan(v[k], depth + 1);
+    };
+    scan(this.refs, 0);
+    for (const o of this.interactables) anchors.add(o);
+    root.traverse((o) => { if (o.isMesh && anchors.has(o)) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => keepMats.add(m)); });
+
+    // 1) Identische Materialien vereinheitlichen
+    const sig = (m) => [m.type, m.color && m.color.getHex(), m.roughness, m.metalness, m.emissive && m.emissive.getHex(), m.emissiveIntensity,
+      m.map && m.map.uuid, m.normalMap && m.normalMap.uuid, m.roughnessMap && m.roughnessMap.uuid, m.side, m.transparent, m.opacity,
+      m.depthWrite, m.flatShading, m.vertexColors, m.alphaTest, m.normalScale && m.normalScale.x, m.visible, m.colorWrite, m.toneMapped, m.fog].join('|');
+    const canon = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh || anchors.has(o) || Array.isArray(o.material) || keepMats.has(o.material) || o.material.isShaderMaterial) return;
+      const k = sig(o.material);
+      if (!canon.has(k)) canon.set(k, o.material);
+      else o.material = canon.get(k);
+    });
+
+    // 2) Meshes gruppieren
+    root.updateMatrixWorld(true);
+    const groups = new Map();
+    const occl = new Set(this.occluders);
+    const tmp = new THREE.Vector3();
+    const inv = new THREE.Matrix4();
+    root.traverse((m) => {
+      if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.children.length || anchors.has(m)) return;
+      if (m.userData.noMerge || Array.isArray(m.material) || m.material.isShaderMaterial) return;
+      if (m.raycast !== THREE.Mesh.prototype.raycast && !occl.has(m)) return;
+      if (!m.visible || m.matrixWorld.determinant() < 0) return;
+      const g = m.geometry;
+      if (g.morphAttributes && Object.keys(g.morphAttributes).length) return;
+      // nächster Anker oberhalb (oder die Wurzel); unsichtbare Zwischenebenen ausschließen
+      let a = m.parent, hidden = false;
+      while (a && a !== root && !anchors.has(a)) { if (!a.visible) hidden = true; a = a.parent; }
+      if (hidden || !a) return;
+      const attrs = Object.keys(g.attributes).sort().join(',');
+      let cellKey = '';
+      if (a === root) { m.getWorldPosition(tmp); cellKey = Math.floor(tmp.x / cell) + ',' + Math.floor(tmp.z / cell); }
+      const key = [a.uuid, m.material.uuid, attrs, g.index ? 'i' : 'n', m.castShadow, m.receiveShadow, m.renderOrder, m.userData.interact ? m.userData.interact.id : '', cellKey].join('|');
+      if (!groups.has(key)) groups.set(key, { anchor: a, list: [] });
+      groups.get(key).list.push(m);
+    });
+
+    // 3) Zusammenführen
+    let removed = 0, created = 0;
+    const gone = new Set();
+    for (const { anchor, list } of groups.values()) {
+      if (list.length < 2) continue;
+      inv.copy(anchor.matrixWorld).invert();
+      const geos = list.map((m) => {
+        const g = m.geometry.clone();
+        g.clearGroups();
+        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+        return g;
+      });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      merged.computeBoundingBox();
+      const first = list[0];
+      const mesh = new THREE.Mesh(merged, first.material);
+      mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow;
+      mesh.renderOrder = first.renderOrder;
+      if (first.userData.interact) mesh.userData.interact = first.userData.interact;
+      mesh.name = 'merged';
+      anchor.add(mesh);
+      mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
+      created++;
+      let wasOccluder = false;
+      for (const m of list) {
+        if (occl.has(m)) wasOccluder = true;
+        m.parent.remove(m);
+        gone.add(m);
+        removed++;
+      }
+      if (wasOccluder) this.occluders.push(mesh);
+    }
+    this.occluders = this.occluders.filter((o) => !gone.has(o));
+    // Unbewegliche Objekte brauchen keine Matrix-Neuberechnung pro Frame
+    root.traverse((o) => {
+      if (o === root || anchors.has(o) || o.isLight || o.isCamera) return;
+      if (o.isMesh || o.isGroup) { o.updateMatrix(); o.matrixAutoUpdate = false; }
+    });
+    return { removed, created };
+  }
 }
 
 // ---------- Geometrie-Helfer ----------

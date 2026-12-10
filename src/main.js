@@ -12,12 +12,16 @@ import { buildCabin } from './world/cabin.js';
 import { buildOutdoor } from './world/outdoor.js';
 import { materials } from './world/materials.js';
 import { updateSparkles } from './world/props.js';
+import { buildExtras } from './world/extras.js';
+import { Atmosphere } from './world/atmosphere.js';
 import { START, CABIN, SHED } from './world/layout.js';
 import { Player } from './game/player.js';
 import { Interaction } from './game/interaction.js';
 import { setupStory } from './game/story.js';
-import { state, settings, loadSettings, saveSettings, saveGame, loadGame, hasSave, deleteSave, resetState, wordsFound } from './game/state.js';
-import { INTRO_LINES, TIPS } from './game/content.js';
+import { Inspector } from './game/inspect.js';
+import { Progress } from './game/progress.js';
+import { state, settings, loadSettings, saveSettings, saveGame, loadGame, hasSave, deleteSave, resetState, wordsFound, loadAchievements, achievements } from './game/state.js';
+import { INTRO_LINES, TIPS, ACHIEVEMENTS, MEMORIES } from './game/content.js';
 import { UI } from './ui/ui.js';
 import { PC, drawScreen } from './ui/pc.js';
 import { formatTime } from './core/utils.js';
@@ -39,6 +43,7 @@ class Game {
   async boot() {
     const ui = (this.ui = new UI());
     loadSettings();
+    loadAchievements();
     if (this.isTouch) {
       let stored = null;
       try { stored = localStorage.getItem('zwoelfwoerter.settings.v1'); } catch (e) { /* ignoriert */ }
@@ -69,13 +74,20 @@ class Game {
     await step(0.45, 'Pflanze den Wald …', () => buildForest(world, scene, R.quality.trees));
     await step(0.6, 'Baue die Hütte …', () => buildCabin(world, scene));
     await step(0.72, 'Schuppen, See & Straße …', () => buildOutdoor(world, scene));
+    await step(0.76, 'Erinnerungen …', () => buildExtras(world, scene));
     await step(0.8, 'Schneefall …', () => {
       this.snow = buildSnowfall(scene, 8000, [[CABIN.minX - 0.4, CABIN.maxX + 0.4, CABIN.minZ - 0.9, 7.6], [SHED.minX - 0.1, SHED.maxX + 0.1, SHED.minZ - 0.1, SHED.maxZ + 0.1]]);
       this._smoke();
+      this.atmo = new Atmosphere(this);
     });
     await step(0.86, 'Spiellogik …', () => this._setupGame());
+    await step(0.88, 'Optimiere die Szene …', () => {
+      const keep = Object.values(materials());
+      for (const n of ['cabin', 'outdoor']) { const r = scene.getObjectByName(n); if (r) world.mergeStatic(r, keep); }
+    });
     await step(0.9, 'Kompiliere Shader …', async () => {
       R.setup(scene, camera);
+      R.applyShadowTiers();
       this.applySettings();
       this._menuCamera(0);
       try { if (R.renderer.compileAsync) await Promise.race([R.renderer.compileAsync(scene, camera), wait(8000)]); } catch (e) { /* weiter */ }
@@ -93,7 +105,7 @@ class Game {
   _lights() {
     const scene = this.scene;
     this.sky = buildSky(scene, scene.fog.color);
-    const hemi = new THREE.HemisphereLight(0x3a4d72, 0x10131a, 1.1);
+    const hemi = (this.hemi = new THREE.HemisphereLight(0x3a4d72, 0x10131a, 1.1));
     scene.add(hemi);
     const moon = (this.moon = new THREE.DirectionalLight(0xa9bcff, 1.25));
     const md = this.sky.material.uniforms.uMoonDir.value;
@@ -131,7 +143,7 @@ class Game {
       const life = 6, t = sp.userData.t % life, k = t / life;
       sp.position.set(-6.45 + k * 3.2 + Math.sin(t + sp.userData.t * 0.1) * 0.2, 6.6 + k * 5, 2.5 + k * 1.2);
       sp.scale.setScalar(0.6 + k * 3.2);
-      const target = this.smokeOn ? Math.sin(k * Math.PI) * 0.5 : 0;
+      const target = this.smokeOn ? Math.sin(k * Math.PI) * 0.34 : 0;
       sp.material.opacity = damp(sp.material.opacity, target, 2, dt);
       sp.visible = sp.material.opacity > 0.01;
     }
@@ -144,7 +156,13 @@ class Game {
     player.addToScene(this.scene);
     player.onBoundary = () => ui.subtitle('Der Sturm wird hier draußen zu stark. Ich sollte bei der Hütte bleiben.', 4);
     this.interaction = new Interaction(camera, world, input);
-    this.interaction.onChange = (def, prompt) => ui.setPrompt(prompt);
+    this.interaction.onChange = (def, prompt) => { ui.setPrompt(prompt); if (this.touch) this.touch.setPrompt(!!prompt); };
+    player.onStep = () => this.atmo && this.atmo.step();
+    this.interaction.onUse = () => { this._shadowBurst = 1.8; };
+    this.progress = new Progress(this);
+    this.inspector = new Inspector(this);
+    ui.progress = this.progress;
+    ui.onMemory = (m) => { ui.closeTop(); this.story.showMemory(m, false); };
     this.story = setupStory(this);
     this.pc = new PC(this);
     ui.openPC = () => this.openPC();
@@ -168,6 +186,53 @@ class Game {
     $('#pause-list').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this._pauseAction(b.dataset.action); });
     ui.onSettingsChange = () => this.applySettings();
     $('#journal .close-x').addEventListener('click', () => {});
+    this._setupDevice();
+  }
+
+  // ---------- Tablet & Browser ----------
+  _setupDevice() {
+    const ui = this.ui;
+    // App im Hintergrund (Home-Taste, App-Wechsel): sofort pausieren und speichern
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) { this.clock.getDelta(); return; }
+      if (this.mode === 'play') { saveGame(this.player); if (!ui.hasModal) this.openPause(); }
+    });
+    window.addEventListener('pagehide', () => { if (this.mode === 'play') saveGame(this.player); });
+    // iPadOS verwirft bei Speichermangel gelegentlich den WebGL-Kontext
+    const canvas = this.renderer.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.mode === 'play') saveGame(this.player);
+      ui.show('#ctxlost');
+    });
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
+    $('#ctx-reload').addEventListener('click', () => location.reload());
+    // Vollbild (iPad-Safari unterstützt es für Elemente, iPhone nicht)
+    const de = document.documentElement;
+    const canFs = !!(de.requestFullscreen || de.webkitRequestFullscreen) && !window.navigator.standalone;
+    if (canFs) document.body.classList.add('can-fs');
+    $('#fs-btn').addEventListener('click', () => this.toggleFullscreen());
+    // Hochformat-Hinweis auf Touch-Geräten
+    this._rotateIgnored = false;
+    $('#rotate-ignore').addEventListener('click', () => { this._rotateIgnored = true; this._checkOrientation(); });
+    const check = () => this._checkOrientation();
+    window.addEventListener('resize', check);
+    window.addEventListener('orientationchange', () => setTimeout(check, 250));
+    check();
+  }
+  toggleFullscreen() {
+    const d = document, de = d.documentElement;
+    const fsEl = d.fullscreenElement || d.webkitFullscreenElement;
+    try {
+      if (fsEl) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' });
+    } catch (e) { /* nicht unterstützt */ }
+  }
+  _checkOrientation() {
+    const portrait = innerHeight > innerWidth * 1.05;
+    const show = this.isTouch && portrait && !this._rotateIgnored;
+    $('#rotate').classList.toggle('visible', show);
+    document.body.classList.toggle('portrait', portrait);
   }
 
   _onKey(e) {
@@ -182,7 +247,7 @@ class Game {
       else this.openPause();
       return;
     }
-    if (top === '#note' && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+    if ((top === '#note' || top === '#inspect') && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
       e.preventDefault(); ui.closeTop(); this.input.pressed.clear(); this._afterModal(); return;
     }
     if ((e.code === 'Tab' || e.code === 'KeyJ') && (top === '#journal' || !top)) {
@@ -221,7 +286,6 @@ class Game {
       this.renderer.setQuality(key);
       const Q = this.renderer.quality;
       if (this.moon) this.moon.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
-      this.player.flash.castShadow = Q.shadows;
       if (this.snow) this.snow.geometry.setDrawRange(0, Q.snow);
     }
     this.ui.setFps(settings.showFps ? '…' : null);
@@ -264,6 +328,7 @@ class Game {
     this.ui.hide('#loading');
     this.ui.show('#menu');
     this.story.menuPreview(true);
+    this.ui.setAchievementSub();
     const can = hasSave();
     const cb = $('#btn-continue');
     cb.disabled = !can;
@@ -313,6 +378,7 @@ class Game {
       await this._intro();
     }
     this.mode = 'play';
+    $('#fs-btn').classList.remove('menu-only');
     ui.showHUD(true);
     audio.setMusic(state.flags.power ? 'explore2' : 'explore');
     this.story.refresh(true);
@@ -365,6 +431,7 @@ class Game {
     const ui = this.ui;
     if (a === 'resume') { ui.closeTop(); }
     else if (a === 'journal') ui.openJournal(this.story);
+    else if (a === 'hint') { ui._journalTab = 'ziele'; ui.openJournal(this.story); setTimeout(() => { const h = document.querySelector('#journal-body .hint-row'); if (h) h.scrollIntoView({ block: 'center' }); }, 30); }
     else if (a === 'save') { saveGame(this.player); ui.saving(); ui.toast('Spiel gespeichert', 'save'); }
     else if (a === 'settings') ui.openSettings();
     else if (a === 'controls') ui.push('#controls');
@@ -376,12 +443,98 @@ class Game {
     }
   }
 
+  // ---------- Finale ----------
+  onRestored() {
+    this.progress.unlock('finish');
+    this.story.refresh();
+    this.autosave();
+    audio.setMusic('finale');
+    const F = state.flags;
+    setTimeout(() => this.ui.subtitle(F.messageHeard
+      ? 'Es ist geschafft. „Geh raus vor die Hütte und schau nach oben“, hat er gesagt. Also gut, Elias.'
+      : 'Es ist geschafft. Ich … brauche frische Luft. Raus vor die Hütte.', 6), 600);
+    this._afterModal();
+  }
+
+  _checkFinale() {
+    if (this._finale || !state.flags.restored || this.ui.hasModal) return;
+    const p = this.player.pos;
+    if (p.z > 8.6 && Math.abs(p.x) < 8 && p.z < 20 && !this.world.zoneAt(p.x, p.z)) this.startFinale();
+  }
+
+  async startFinale() {
+    const ui = this.ui;
+    this._finale = true;
+    this.mode = 'finale';
+    ui.closeAll(); ui.setPrompt(null);
+    document.body.classList.add('cinematic');
+    this.setSmoke(false);
+    this.input.unlock();
+    if (this.touch) this.touch.sync(false);
+    // Filmische Kamerafahrt: ein paar Schritte zurück in den Vorgarten, dann der Blick nach oben
+    const cam = this.camera;
+    const z1 = 17.5, y1 = this.world.floorAt(0, z1).y + 1.7;
+    this._finaleCam = {
+      t: 0,
+      p0: cam.position.clone(), p1: new THREE.Vector3(0.2, y1, z1),
+      q0: cam.quaternion.clone(),
+    };
+    audio.setMusic('finale');
+    audio.shimmer();
+    tweens.to(this.sky.material.uniforms.uAurora, { value: 1 }, 14);
+    tweens.to(this.hemi.color, { r: 0.2, g: 0.36, b: 0.36 }, 14);
+    tweens.to(this.hemi, { intensity: 1.45 }, 14);
+    const lines = [
+      [2.0, 'Elias …', 3],
+      [6.5, 'Nordlicht. Hier oben, über der Alm. Das hat er gemeint.', 5],
+      [12.5, 'Jeden Winter hat er davon erzählt. Und ich war nie da, um es zu sehen.', 5.5],
+      [19, 'Diesmal bin ich da. Danke, alter Freund.', 5],
+    ];
+    for (const [t, text, d] of lines) setTimeout(() => ui.subtitle(text, d), t * 1000);
+    setTimeout(() => { audio.shimmer(); this.progress.unlock('aurora'); }, 7000);
+    await wait(25500);
+    if (state.hintCount === 0) this.progress.unlock('nohints');
+    if (state.time < 25 * 60) this.progress.unlock('speed');
+    await wait(1500);
+    this.startEnding();
+  }
+
+  _updateFinale(dt) {
+    const c = this._finaleCam;
+    if (!c) return;
+    c.t += dt;
+    const cam = this.camera;
+    const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const k = sm(c.t / 7);
+    cam.position.lerpVectors(c.p0, c.p1, k);
+    cam.position.z += sm((c.t - 7) / 18) * 1.5;
+    cam.position.y += Math.sin(c.t * 0.9) * 0.01;
+    // Blickziel wandert von der Haustür in den Himmel über dem Dach
+    const look = new THREE.Vector3(0, 2.2 + sm((c.t - 3) / 9) * 13, -8);
+    const m = new THREE.Matrix4().lookAt(cam.position, look, new THREE.Vector3(0, 1, 0));
+    const q1 = new THREE.Quaternion().setFromRotationMatrix(m);
+    cam.quaternion.slerpQuaternions(c.q0, q1, sm(c.t / 3.5));
+    cam.rotation.setFromQuaternion(cam.quaternion, 'YXZ');
+    if (Math.abs(cam.fov - 62) > 0.05) { cam.fov += (62 - cam.fov) * Math.min(1, dt * 0.5); cam.updateProjectionMatrix(); }
+    if (this.atmo) {
+      this.atmo.cold = Math.max(0, this.atmo.cold - dt * 0.15);
+      c.breath = (c.breath || 1.5) - dt;
+      if (c.breath <= 0) { c.breath = 3.6; this.atmo._emitBreath(); }
+    }
+    // Schneefall klingt aus
+    if (this.snow) {
+      const n = Math.floor(this.renderer.quality.snow * Math.max(0.05, 1 - c.t / 12));
+      this.snow.geometry.setDrawRange(0, n);
+    }
+  }
+
   // ---------- Ende ----------
   async startEnding() {
     const ui = this.ui;
     this.mode = 'ending';
     this.input.unlock();
     ui.showHUD(false);
+    document.body.classList.remove('cinematic');
     ui.setPrompt(null);
     await ui.fade(true, 2500);
     ui.show('#ending');
@@ -399,10 +552,14 @@ class Game {
     await block('<div class="end-text">Am nächsten Morgen hörte es auf zu schneien.<br/>Du hast das Feuer brennen lassen und den Brief noch einmal gelesen.</div>', 6000);
     await block('<div class="end-text">Ein paar Wochen später kam in einem Kinderhospiz in Innsbruck eine Spende an.<br/>Ohne Absender. Nur mit einem Zettel:<br/><br/><span style="font-family:var(--hand);font-size:1.9em;color:var(--accent-2)">„Für Elias. Und für Byte.“</span></div>', 8000);
     const notes = state.notes.length;
+    const achN = ACHIEVEMENTS.filter((a) => achievements[a.id]).length;
     stage.innerHTML = `<div class="end-block"><div class="end-title">ZWÖLF WÖRTER</div>
       <div class="end-stats"><div><div class="v">${formatTime(time)}</div><div class="l">Spielzeit</div></div>
       <div><div class="v">12 / 12</div><div class="l">Seed-Wörter</div></div>
-      <div><div class="v">${notes} / 6</div><div class="l">Notizen gelesen</div></div></div>
+      <div><div class="v">${notes} / 6</div><div class="l">Notizen gelesen</div></div>
+      <div><div class="v">${state.memories.length} / ${MEMORIES.length}</div><div class="l">Erinnerungen</div></div>
+      <div><div class="v">${state.hintCount}</div><div class="l">Hinweise</div></div>
+      <div><div class="v">${achN} / ${ACHIEVEMENTS.length}</div><div class="l">Erfolge</div></div></div>
       <div class="end-text">Danke fürs Spielen.</div>
       <div style="margin-top:2.4rem"><button class="btn-primary" id="end-menu">Zum Hauptmenü</button></div></div>`;
     $('#end-menu').addEventListener('click', async () => { await ui.fade(true, 900); location.reload(); });
@@ -425,7 +582,7 @@ class Game {
       const dt = Math.min(0.1, this.clock.getDelta());
       this.frame = (this.frame || 0) + 1;
       this.time += dt;
-      this._update(dt);
+      try { this._update(dt); } catch (e) { console.error(e); this.input.endFrame(); }
     };
     requestAnimationFrame(frame);
   }
@@ -437,13 +594,18 @@ class Game {
     const active = playing && !ui.hasModal && (this.input.locked || this.noLock);
 
     if (this.mode === 'menu' || this.mode === 'loading') this._menuCamera(this.time);
-    else if (playing || this.mode === 'intro' || this.mode === 'transition') {
-      player.update(dt, active);
-      this.interaction.update(dt, active);
+    else if (playing || this.mode === 'intro' || this.mode === 'transition' || this.mode === 'finale') {
+      if (this.mode === 'finale') this._updateFinale(dt);
+      else {
+        player.update(dt, active);
+        this.interaction.update(dt, active);
+      }
       ui.setHold(this.interaction.progress || 0);
       if (playing) {
         if (!ui.hasModal) state.time += dt;
         this.story.update(player.pos);
+        this.progress.update(dt, !ui.hasModal);
+        this._checkFinale();
         const o = ui.objective;
         const mk = o && o.marker && settings.markers ? o.marker : null;
         ui.updateMarker(camera, mk, player.pos);
@@ -454,16 +616,29 @@ class Game {
     }
     if (this.touch) this.touch.sync(playing && !ui.hasModal);
     world.update(dt, this.time);
+    this.story.updateMachine(this.time);
+    if (this.atmo) this.atmo.update(dt, this.time, playing && !ui.hasModal);
+    this.inspector.update(dt);
     updateSparkles(this.time, camera.position);
     this._updateSmoke(dt);
 
-    // Mond-Schatten folgt der Kamera (auf Texel gerastert gegen Flimmern)
+    // Mond-Schatten: die Welt ist fast vollständig statisch, deshalb wird die Schattenkarte nur neu
+    // gezeichnet, wenn sich die Kamera weit genug bewegt hat oder gerade etwas animiert wird.
     if (this.moon) {
       const c = camera.position;
-      const snap = 64 / 2048;
-      const tx = Math.round(c.x / snap) * snap, tz = Math.round(c.z / snap) * snap;
-      this.moon.target.position.set(tx, 0, tz);
-      this.moon.position.set(tx + this.moonDir.x * 60, this.moonDir.y * 60, tz + this.moonDir.z * 60);
+      const ms = this.moon.shadow;
+      ms.autoUpdate = false;
+      const last = this._moonCenter || (this._moonCenter = new THREE.Vector3(1e9, 0, 0));
+      const far = Math.hypot(c.x - last.x, c.z - last.z) > 4;
+      if (far || this._shadowBurst > 0 || this.frame % 45 === 0) {
+        const snap = 64 / 2048;
+        const tx = Math.round(c.x / snap) * snap, tz = Math.round(c.z / snap) * snap;
+        this.moon.target.position.set(tx, 0, tz);
+        this.moon.position.set(tx + this.moonDir.x * 60, this.moonDir.y * 60, tz + this.moonDir.z * 60);
+        this.moon.target.updateMatrixWorld();
+        last.set(tx, 0, tz);
+        ms.needsUpdate = true;
+      }
     }
     // Schnee
     if (this.snow) {
@@ -492,8 +667,14 @@ class Game {
       b.position.y = Math.abs(Math.sin(this.time * 45)) * 0.003;
     }
 
-    if (this.mode !== 'ending') this.renderer.render(dt);
+    if (this.frame % 30 === 0 || this._shadowBurst > 0) this.renderer.refreshStaticShadows();
+    if (this._shadowBurst > 0) this._shadowBurst -= dt;
+    if (this.mode !== 'ending') {
+      this.renderer.render(dt);
+      this.inspector.render(this.renderer.renderer);
+    }
 
+    this._dynamicResolution(dt);
     if (settings.showFps) {
       this.fpsAcc += dt; this.fpsFrames++;
       if (this.fpsAcc > 0.5) { ui.setFps(Math.round(this.fpsFrames / this.fpsAcc)); this.fpsAcc = 0; this.fpsFrames = 0; }
@@ -501,6 +682,26 @@ class Game {
     this.input.endFrame();
   }
 }
+
+// Dynamische Auflösung: misst die Bildrate über kurze Fenster und passt die Renderauflösung in
+// kleinen Schritten an (mit Hysterese, damit es nicht ständig hin- und herspringt).
+Game.prototype._dynamicResolution = function (dt) {
+  const R = this.renderer;
+  if (!settings.dynamicRes || document.hidden || (this.mode !== 'play' && this.mode !== 'menu' && this.mode !== 'finale')) {
+    if (!settings.dynamicRes && R.dynScale && R.dynScale !== 1) R.setDynamicScale(1);
+    this._drAcc = 0; this._drN = 0;
+    return;
+  }
+  this._drAcc = (this._drAcc || 0) + dt; this._drN = (this._drN || 0) + 1;
+  this._drCool = Math.max(0, (this._drCool || 0) - dt);
+  if (this._drAcc < 1.5) return;
+  const fps = this._drN / this._drAcc;
+  this._drAcc = 0; this._drN = 0;
+  if (this._drCool > 0) return;
+  const s = R.dynScale || 1;
+  if (fps < 42 && s > 0.56) { R.setDynamicScale(s - 0.12); this._drCool = 2.5; }
+  else if (fps > 57 && s < 1) { R.setDynamicScale(s + 0.06); this._drCool = 5; }
+};
 
 const game = new Game();
 window.__game = game;

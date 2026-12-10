@@ -8,6 +8,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#07090d" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Zwölf Wörter" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307090d'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23e8a54b' font-family='Georgia'%3E12%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,6 +20,16 @@
 </head>
 <body>
   <div id="app"></div>
+  <button class="fs-btn menu-only" id="fs-btn" aria-label="Vollbild">⛶</button>
+
+  <!-- WebGL-Kontext verloren (z. B. iPad im Hintergrund) -->
+  <section id="ctxlost" class="screen ctx-lost">
+    <div class="rotate-inner">
+      <div class="rotate-title">Die Grafik wurde zurückgesetzt</div>
+      <div class="rotate-text">Dein Fortschritt ist gespeichert. Das Spiel lädt gleich neu …</div>
+      <button class="btn-primary" id="ctx-reload">Jetzt neu laden</button>
+    </div>
+  </section>
 
   <!-- Ladebildschirm -->
   <section id="loading" class="screen visible">
@@ -44,6 +58,7 @@
         <button data-action="continue" id="btn-continue">Fortsetzen<span class="sub" id="continue-sub"></span></button>
         <button data-action="new">Neues Spiel</button>
         <button data-action="settings">Einstellungen</button>
+        <button data-action="achievements">Erfolge<span class="sub" id="ach-sub"></span></button>
         <button data-action="controls">Steuerung</button>
         <button data-action="credits">Mitwirkende</button>
       </nav>
@@ -125,6 +140,7 @@
       <nav class="menu-list compact" id="pause-list">
         <button data-action="resume">Fortsetzen</button>
         <button data-action="journal">Notizbuch</button>
+        <button data-action="hint">Hinweis</button>
         <button data-action="save">Spiel speichern</button>
         <button data-action="settings">Einstellungen</button>
         <button data-action="controls">Steuerung</button>
@@ -153,6 +169,7 @@
       <div class="wb-line"></div>
     </div>
     <div class="tutorial" id="tutorial"></div>
+    <div class="ach-toast" id="ach-toast"><div class="ach-ic" id="ach-ic">✦</div><div><div class="ach-k">Erfolg freigeschaltet</div><div class="ach-t" id="ach-t"></div><div class="ach-d" id="ach-d"></div></div></div>
     <div class="save-indicator" id="save-indicator"><span class="spinner"></span>Speichert …</div>
     <div class="fps" id="fps"></div>
   </section>
@@ -167,6 +184,7 @@
           <button data-tab="woerter">Seed-Wörter</button>
           <button data-tab="items">Inventar</button>
           <button data-tab="notizen">Notizen</button>
+          <button data-tab="erinnerungen">Erinnerungen</button>
         </div>
         <button class="close-x" data-close aria-label="Schließen">✕</button>
       </div>
@@ -183,6 +201,36 @@
       <div class="paper-body" id="note-body"></div>
     </div>
     <div class="note-hint"><kbd>E</kbd> / <kbd>Esc</kbd> / Klick: Schließen</div>
+  </section>
+
+  <!-- Detailansicht -->
+  <section id="inspect" class="screen modal inspect">
+    <div class="inspect-panel">
+      <div class="inspect-kicker" id="inspect-kicker">Gegenstand</div>
+      <div class="inspect-title" id="inspect-title"></div>
+      <div class="inspect-text" id="inspect-text"></div>
+      <div class="inspect-actions"><button class="btn-primary" id="inspect-close">Weiter</button></div>
+      <div class="inspect-hint">Ziehen zum Drehen · Mausrad oder zwei Finger: Zoom</div>
+    </div>
+  </section>
+
+  <!-- Erfolge -->
+  <section id="achievements" class="screen modal">
+    <div class="panel wide">
+      <div class="panel-head"><h2>Erfolge</h2><div class="ach-count" id="ach-count"></div></div>
+      <div class="ach-list" id="ach-list"></div>
+      <div class="panel-actions"><button class="btn-primary" data-close>Zurück</button></div>
+    </div>
+  </section>
+
+  <!-- Hochformat-Hinweis -->
+  <section id="rotate" class="screen">
+    <div class="rotate-inner">
+      <div class="rotate-icon">⟲</div>
+      <div class="rotate-title">Bitte ins Querformat drehen</div>
+      <div class="rotate-text">ZWÖLF WÖRTER ist für das Querformat gemacht.</div>
+      <button class="btn-ghost" id="rotate-ignore">Trotzdem im Hochformat spielen</button>
+    </div>
   </section>
 
   <!-- Safe-Tastenfeld -->

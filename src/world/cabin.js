@@ -231,6 +231,8 @@ export function buildCabin(world, scene) {
   const fireLight = new THREE.PointLight(0xff8a3c, 0, 12, 1.5);
   fireLight.position.set(-5.2, F + 0.55, 2.5);
   fireLight.castShadow = true;
+  fireLight.userData.shadowTier = 2;
+  fireLight.userData.staticShadow = true;
   fireLight.shadow.mapSize.set(512, 512);
   fireLight.shadow.bias = -0.004;
   fireLight.userData.shadowScale = 0.25;
@@ -604,15 +606,17 @@ export function buildCabin(world, scene) {
   // Mining-Rig
   const rig = new THREE.Group(); g.add(rig);
   const rigLeds = [];
+  const ledMats = [0x33aaff, 0x33ff66].map((c) => new THREE.MeshStandardMaterial({ color: 0x001100, emissive: new THREE.Color(c), emissiveIntensity: 0 }));
+  const gpuMat = new THREE.MeshStandardMaterial({ color: 0x1f2a22, roughness: 0.5 });
   for (const y of [0.02, 0.55, 1.1, 1.6]) box(rig, 0.55, 0.03, 1.3, M.darkMetal, 5.6, F + y, -4.15, { uv: 0 });
   for (const [x, z] of [[5.33, -4.79], [5.87, -4.79], [5.33, -3.51], [5.87, -3.51]]) box(rig, 0.03, 1.62, 0.03, M.darkMetal, x, F + 0.81, z, { uv: 0 });
   for (const y of [0.04, 0.57, 1.12]) {
     for (let k = 0; k < 4; k++) {
       const gz = -4.65 + k * 0.3;
-      box(rig, 0.4, 0.12, 0.04, new THREE.MeshStandardMaterial({ color: 0x1f2a22, roughness: 0.5 }), 5.6, F + y + 0.08, gz, { uv: 0 });
+      box(rig, 0.4, 0.12, 0.04, gpuMat, 5.6, F + y + 0.08, gz, { uv: 0 });
       const fan = cyl(rig, 0.045, 0.045, 0.01, M.black, 5.5, F + y + 0.08, gz + 0.025, { rx: Math.PI / 2, seg: 12 });
-      const led = box(rig, 0.012, 0.012, 0.012, new THREE.MeshStandardMaterial({ color: 0x001100, emissive: new THREE.Color(k % 2 ? 0x33ff66 : 0x33aaff), emissiveIntensity: 0 }), 5.78, F + y + 0.11, gz + 0.025, { uv: 0 });
-      rigLeds.push(led);
+      const led = box(rig, 0.012, 0.012, 0.012, ledMats[k % 2], 5.78, F + y + 0.11, gz + 0.025, { uv: 0, cast: false });
+      if (rigLeds.length < 2) rigLeds.push(led); // ein Vertreter pro Material genügt (Material wird geteilt)
     }
   }
   world.addCollider(5.3, 5.95, -4.85, -3.45, F - 1, F + 1.7);
@@ -693,6 +697,8 @@ export function buildCabin(world, scene) {
   const porchLight = new THREE.PointLight(0xffb870, 0, 9, 1.6);
   porchLight.position.set(0.85, F + 1.85, 5.45);
   porchLight.castShadow = true;
+  porchLight.userData.shadowTier = 3;
+  porchLight.userData.staticShadow = true;
   porchLight.shadow.mapSize.set(512, 512);
   porchLight.shadow.bias = -0.005;
   porchLight.userData.shadowScale = 0.25;

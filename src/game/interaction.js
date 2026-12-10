@@ -13,6 +13,12 @@ export class Interaction {
     this._center = new THREE.Vector2(0, 0);
   }
 
+  // Ein Fehler in einer einzelnen Interaktion darf nie das ganze Spiel blockieren
+  _use(def) {
+    try { def.use(); } catch (e) { console.error('Interaktion fehlgeschlagen:', def.id, e); }
+    this.onUse && this.onUse(def);
+  }
+
   _visible(o) {
     while (o) { if (!o.visible) return false; o = o.parent; }
     return true;
@@ -56,9 +62,9 @@ export class Interaction {
           if (this.holdDef !== found) { this.holdDef = found; this.holdT = 0; }
           this.holdT += dt;
           progress = Math.min(1, this.holdT / found.hold);
-          if (this.holdT >= found.hold) { this.holdT = -1e9; found.use(); }
+          if (this.holdT >= found.hold) { this.holdT = -1e9; this._use(found); }
         } else { this.holdT = 0; this.holdDef = null; }
-      } else if (pressed) found.use();
+      } else if (pressed) this._use(found);
     } else { this.holdT = 0; this.holdDef = null; }
     this.progress = Math.max(0, progress);
   }

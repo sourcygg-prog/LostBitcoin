@@ -30,6 +30,7 @@ export class Player {
     // Taschenlampe
     this.flash = new THREE.SpotLight(0xe9f0ff, 0, 32, 0.46, 0.55, 1.4);
     this.flash.castShadow = true;
+    this.flash.userData.shadowTier = 1;
     this.flash.shadow.mapSize.set(1024, 1024);
     this.flash.shadow.bias = -0.0008;
     this.flash.shadow.camera.near = 0.2;
@@ -154,7 +155,9 @@ export class Player {
 
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const speed = crouch ? 1.5 : sprint && mz < 0 ? 4.7 : 2.7;
+    // Stick ganz nach vorne gedrückt = automatisch rennen (Touch)
+    if (inp.stickSprint) sprint = true;
+    const speed = (crouch ? 1.5 : sprint && mz < 0 ? 4.7 : 2.7) * (this.coldSlow || 1);
     // Physik in Unterschritten (stabil auch bei niedriger Bildrate)
     const n = Math.max(1, Math.ceil(dt / 0.025));
     for (let i = 0; i < n; i++) this._step(dt / n, mx, mz, speed);
@@ -171,7 +174,7 @@ export class Player {
     const stepIdx = Math.floor(this.bobPhase / Math.PI);
     if (stepIdx !== this.lastStep) {
       this.lastStep = stepIdx;
-      if (this.moving) audio.footstep(this.surface, (crouch ? 0.45 : sprint ? 1.25 : 0.9));
+      if (this.moving) { audio.footstep(this.surface, (crouch ? 0.45 : sprint ? 1.25 : 0.9)); this.onStep && this.onStep(this.surface); }
     }
     this.landDip = damp(this.landDip, 0, 6, dt);
     const bobOn = s.headBob ? 1 : 0.25;
@@ -204,5 +207,7 @@ export class Player {
     if (this.flashOn && Math.random() < 0.0015) this.flashFlicker = 0.12;
     if (this.flashFlicker > 0) fi *= 0.4 + Math.random() * 0.5;
     this.flash.intensity = damp(this.flash.intensity, fi, 25, dt);
+    // Schatten nur berechnen, solange die Lampe leuchtet
+    this.flash.shadow.autoUpdate = this.flash.intensity > 0.02;
   }
 }

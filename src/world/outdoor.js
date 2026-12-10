@@ -148,6 +148,8 @@ export function buildOutdoor(world, scene) {
     headlights.push(sl);
   }
   headlights[0].castShadow = true;
+  headlights[0].userData.shadowTier = 2;
+  headlights[0].userData.staticShadow = true;
   headlights[0].shadow.mapSize.set(1024, 1024);
   headlights[0].shadow.bias = -0.0005;
   headlights[0].userData.shadowScale = 0.5;

@@ -104,6 +104,7 @@ export function buildSky(scene, fogColor) {
     uMoonDir: { value: new THREE.Vector3(0.42, 0.5, 0.76).normalize() },
     uHorizon: { value: fogColor.clone() },
     uZenith: { value: new THREE.Color(0x03060d) },
+    uAurora: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -115,7 +116,7 @@ export function buildSky(scene, fogColor) {
       void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uMoonDir, uHorizon, uZenith;
+      uniform float uTime, uAurora; uniform vec3 uMoonDir, uHorizon, uZenith;
       varying vec3 vDir;
       float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float noise(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
@@ -133,7 +134,7 @@ export function buildSky(scene, fogColor) {
         float star = step(0.9965, st) * smoothstep(0.6, 0.0, length(fract(sp) - 0.5)) * (0.6 + 0.4 * sin(uTime * (1.0 + st * 4.0) + st * 50.0));
         // Wolken
         vec3 cp = vec3(d.xz / (d.y + 0.15) * 1.6, 0.0) + vec3(uTime * 0.012, uTime * 0.004, uTime * 0.01);
-        float cl = smoothstep(0.38, 0.78, fbm(cp));
+        float cl = smoothstep(0.38, 0.78, fbm(cp)) * (1.0 - uAurora * 0.9);
         col += star * vec3(0.9, 0.95, 1.0) * smoothstep(0.05, 0.3, h) * (1.0 - cl);
         // Mond
         float md = max(dot(d, uMoonDir), 0.0);
@@ -144,7 +145,27 @@ export function buildSky(scene, fogColor) {
         col += moonCol * glow * (1.0 - cl * 0.3);
         vec3 cloudCol = mix(vec3(0.07, 0.09, 0.13), vec3(0.32, 0.36, 0.44), pow(md, 6.0));
         col = mix(col, cloudCol, cl * 0.85 * smoothstep(-0.05, 0.25, h));
-        col = mix(col, uHorizon, smoothstep(0.18, 0.0, h));
+        // Nordlicht: Vorhänge im Norden (-Z), langsam wogend, mit feinen senkrechten Strahlen
+        if (uAurora > 0.002 && d.y > -0.02) {
+          float az = atan(d.x, -d.z);
+          float el = asin(clamp(d.y, -1.0, 1.0));
+          float front = smoothstep(2.2, 0.4, abs(az));
+          vec3 aur = vec3(0.0);
+          for (int k = 0; k < 3; k++) {
+            float fk = float(k);
+            float base = 0.36 + fk * 0.15 + 0.09 * sin(az * 2.1 + fk * 1.7 + uTime * 0.05) + 0.05 * sin(az * 5.3 - uTime * 0.09 + fk * 2.3);
+            float rel = el - base;
+            float lower = smoothstep(-0.02, 0.03, rel);
+            float upper = exp(-max(rel, 0.0) * (3.6 + fk * 1.8));
+            float rays = 0.45 + 0.55 * noise(vec3(az * 26.0 + fk * 13.0, uTime * 0.22, fk));
+            rays *= 0.55 + 0.45 * noise(vec3(az * 6.0 - uTime * 0.1, fk * 3.0, 1.0));
+            vec3 c = mix(vec3(0.12, 1.0, 0.5), vec3(0.62, 0.28, 0.95), smoothstep(0.02, 0.3, rel));
+            aur += c * lower * upper * rays * (1.0 - fk * 0.25);
+          }
+          col += aur * uAurora * front * 1.0 * smoothstep(-0.02, 0.08, d.y);
+          col += vec3(0.02, 0.07, 0.04) * uAurora * front * smoothstep(0.5, 0.0, h);
+        }
+        col = mix(col, uHorizon, smoothstep(0.18, 0.0, h) * (1.0 - uAurora * 0.5));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
@@ -205,15 +226,41 @@ function paint(g, base, snow, thr = 0.35) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
 }
 
+// Vereinfachter Baum für die Ferne (≈ 1/8 der Dreiecke)
+function pineGeometryLow(seed) {
+  const rnd = mulberry32(seed + 100);
+  const parts = [];
+  const trunk = new THREE.CylinderGeometry(0.1, 0.24, 2.6, 5, 1, true);
+  trunk.translate(0, 1.3, 0);
+  paint(trunk, [0.2, 0.13, 0.08], [0.2, 0.13, 0.08]);
+  parts.push(trunk.toNonIndexed());
+  const tiers = 3;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const r = 2.1 * Math.pow(1 - t * 0.8, 1.1) + 0.15;
+    const h = 3.4 * (1 - t * 0.3);
+    const g = new THREE.ConeGeometry(r, h, 7, 1, true);
+    g.rotateY(rnd() * Math.PI);
+    g.translate(0, 1.9 + i * 2.35 + h / 2, 0);
+    paint(g, [0.035, 0.085, 0.06], [0.8, 0.85, 0.92], 0.62);
+    parts.push(g.toNonIndexed());
+  }
+  return mergeGeometries(parts);
+}
+
 export function buildForest(world, scene, density = 1) {
   const rnd = mulberry32(1337);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
-  const variants = [pineGeometry(1), pineGeometry(2), pineGeometry(3)];
+  const hi = [pineGeometry(1), pineGeometry(2), pineGeometry(3)];
+  const lo = [pineGeometryLow(1), pineGeometryLow(2), pineGeometryLow(3)];
   const total = Math.floor(1400 * density);
-  const transforms = [[], [], []];
+  // Bäume in Raster-Zellen einsortieren: jede Zelle wird einzeln weggeschnitten (Frustum)
+  // und wechselt je nach Entfernung zwischen detailliert, einfach und unsichtbar (im Nebel).
+  const CH = 26;
+  const chunks = new Map();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  let tries = 0;
-  while (transforms.reduce((a, b) => a + b.length, 0) < total && tries < total * 12) {
+  let placed = 0, tries = 0;
+  while (placed < total && tries < total * 12) {
     tries++;
     const r = 8 + Math.sqrt(rnd()) * 115;
     const a = rnd() * Math.PI * 2;
@@ -224,23 +271,49 @@ export function buildForest(world, scene, density = 1) {
     if (Math.hypot(x - CAR.x, z - CAR.z) < 6) continue;
     const y = terrainHeight(x, z);
     const sc = 0.75 + rnd() * 0.75 + (r > 50 ? 0.3 : 0);
-    p.set(x, y - 0.2, z);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
-    s.set(sc * (0.9 + rnd() * 0.2), sc, sc * (0.9 + rnd() * 0.2));
-    m.compose(p, q, s);
+    const rot = rnd() * Math.PI * 2;
+    const sx = sc * (0.9 + rnd() * 0.2), sz = sc * (0.9 + rnd() * 0.2);
     const v = Math.floor(rnd() * 3);
-    transforms[v].push(m.clone());
+    const ci = Math.floor(x / CH), cj = Math.floor(z / CH), key = ci + ',' + cj;
+    if (!chunks.has(key)) chunks.set(key, { cx: (ci + 0.5) * CH, cz: (cj + 0.5) * CH, lists: [[], [], []] });
+    const c = chunks.get(key);
+    p.set(x - c.cx, y - 0.2, z - c.cz);
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+    s.set(sx, sc, sz);
+    m.compose(p, q, s);
+    c.lists[v].push(m.clone());
+    placed++;
     // Stamm-Kollision für nahe Bäume
     if (r < 70) world.addCollider(x - 0.3 * sc, x + 0.3 * sc, z - 0.3 * sc, z + 0.3 * sc, y - 1, y + 6, 'tree');
   }
-  variants.forEach((g, i) => {
-    const inst = new THREE.InstancedMesh(g, mat, transforms[i].length);
-    transforms[i].forEach((mm, k) => inst.setMatrixAt(k, mm));
-    inst.castShadow = true; inst.receiveShadow = true;
+  const forest = new THREE.Group();
+  forest.name = 'forest';
+  const mk = (geo, list, cast) => {
+    const inst = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((mm, k) => inst.setMatrixAt(k, mm));
+    inst.castShadow = cast; inst.receiveShadow = true;
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
-    scene.add(inst);
-  });
+    inst.matrixAutoUpdate = false;
+    return inst;
+  };
+  for (const c of chunks.values()) {
+    const lod = new THREE.LOD();
+    lod.position.set(c.cx, terrainHeight(c.cx, c.cz), c.cz);
+    const gHi = new THREE.Group(), gLo = new THREE.Group();
+    c.lists.forEach((list, v) => {
+      if (!list.length) return;
+      gHi.add(mk(hi[v], list, true));
+      gLo.add(mk(lo[v], list, true));
+    });
+    lod.addLevel(gHi, 0);
+    lod.addLevel(gLo, 40);
+    lod.addLevel(new THREE.Group(), 100);
+    lod.updateMatrix();
+    lod.matrixAutoUpdate = false;
+    forest.add(lod);
+  }
+  scene.add(forest);
 
   // Felsen
   const rockGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -265,6 +338,7 @@ export function buildForest(world, scene, density = 1) {
   const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), rocks.length);
   rocks.forEach((mm, k) => rockMesh.setMatrixAt(k, mm));
   rockMesh.castShadow = rockMesh.receiveShadow = true;
+  rockMesh.computeBoundingSphere();
   scene.add(rockMesh);
 }
 

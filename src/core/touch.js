@@ -1,3 +1,5 @@
+import { settings } from '../game/state.js';
+
 // Touch-Steuerung für Tablets und Handys (z. B. iPad, auf dem es keinen Pointer-Lock gibt):
 // linke Bildschirmhälfte = virtueller Stick, rechte Hälfte = Umsehen, Knöpfe für die Aktionen.
 
@@ -68,19 +70,24 @@ export class TouchControls {
         this.stickEl.style.top = `${e.clientY}px`;
         this.stickEl.classList.add('active');
         this._moveStick(e.clientX, e.clientY);
-      } else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      } else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
     });
     look.addEventListener('pointermove', (e) => {
       if (this.stick && e.pointerId === this.stick.id) { this._moveStick(e.clientX, e.clientY); return; }
       const l = this.looks.get(e.pointerId);
       if (!l) return;
-      const k = 1.7;
+      const k = 1.7 * (settings.touchSensitivity || 1);
       input.mouseDX += (e.clientX - l.x) * k;
       input.mouseDY += (e.clientY - l.y) * k;
       l.x = e.clientX; l.y = e.clientY;
     });
     const end = (e) => {
       if (this.stick && e.pointerId === this.stick.id) this._releaseStick();
+      const l = this.looks.get(e.pointerId);
+      // Kurzes Antippen der Welt = interagieren (wenn gerade etwas anvisiert ist)
+      if (l && e.type === 'pointerup' && this.promptActive && performance.now() - l.t0 < 320 && Math.hypot(e.clientX - l.x0, e.clientY - l.y0) < 14) {
+        key('keydown', 'KeyE'); setTimeout(() => key('keyup', 'KeyE'), 60);
+      }
       this.looks.delete(e.pointerId);
     };
     look.addEventListener('pointerup', end);
@@ -120,11 +127,23 @@ export class TouchControls {
     const m = Math.hypot(sx, sy);
     if (m < dead) { sx = 0; sy = 0; } else { const f = (m - dead) / (1 - dead) / m; sx *= f; sy *= f; }
     this.input.stickX = sx; this.input.stickY = sy;
+    // Stick ganz nach vorne = rennen
+    const sprint = Math.hypot(sx, sy) > 0.96 && sy < -0.8 && !this.toggles.KeyC;
+    if (sprint !== !!this.input.stickSprint) { this.input.stickSprint = sprint; this.stickEl.classList.toggle('sprint', sprint); }
+  }
+
+  // Interaktionsknopf hervorheben, solange etwas anvisiert ist
+  setPrompt(on) {
+    this.promptActive = !!on;
+    const b = this.root.querySelector('.t-use');
+    if (b) b.classList.toggle('ready', !!on);
   }
 
   _releaseStick() {
     this.stick = null;
     this.input.stickX = 0; this.input.stickY = 0;
+    this.input.stickSprint = false;
+    this.stickEl.classList.remove('sprint');
     this.knob.style.transform = '';
     this.stickEl.classList.remove('active');
   }

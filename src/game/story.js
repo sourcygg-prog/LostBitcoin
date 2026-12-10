@@ -3,8 +3,9 @@ import { tweens } from '../core/tween.js';
 import { audio } from '../core/audio.js';
 import { easeOutBack, easeOutCubic } from '../core/utils.js';
 import { state, WORDS, wordsFound } from './state.js';
-import { NOTES } from './content.js';
-import { LAKE, DOGHOUSE, SHED } from '../world/layout.js';
+import { NOTES, ANSWERING_MACHINE, MEMORIES } from './content.js';
+import { polaroidDisplay } from '../world/extras.js';
+import { LAKE, DOGHOUSE, SHED, CABIN } from '../world/layout.js';
 import { materials } from '../world/materials.js';
 
 // Verknüpft Weltobjekte mit Spiellogik
@@ -39,11 +40,14 @@ export function setupStory(game) {
     ui.toast(label, 'item');
     story.refresh();
   }
+  // Gegenstand in die Hand nehmen und von allen Seiten betrachten
+  const inspect = (obj, opts) => game.inspector.open(obj, opts);
 
   function readNote(id, onClose) {
     audio.paper();
     if (!state.notes.includes(id)) state.notes.push(id);
     ui.showNote(NOTES[id], onClose);
+    game.progress.checkNotes();
   }
   story.readNote = readNote;
 
@@ -135,7 +139,7 @@ export function setupStory(game) {
   def(R.fire.hit, {
     id: 'fire', hold: 1.2,
     prompt: () => (!F.fire ? 'Kamin anzünden (halten)' : null),
-    use: () => { lightFire(false); say('Wärme. Endlich. Elias hat immer gesagt, ein Feuer macht aus einer Hütte ein Zuhause.', 5); game.autosave(); },
+    use: () => { lightFire(false); say('Wärme. Endlich. Elias hat immer gesagt, ein Feuer macht aus einer Hütte ein Zuhause.', 5); game.progress.unlock('fire'); game.autosave(); },
   });
   function lightFire(instant) {
     flag('fire');
@@ -151,9 +155,15 @@ export function setupStory(game) {
     id: 'frame',
     prompt: () => (!F.frameMoved ? 'Foto ansehen' : null),
     use: () => {
-      flag('frameMoved');
-      moveFrame(false);
-      say('Elias, ich … und Byte. Sommer 2009. Moment – da steckt was hinter dem Rahmen.', 5);
+      inspect(R.frame.group, {
+        kicker: 'Foto', title: 'Sommer 2009', tilt: -0.2,
+        text: 'Elias, ich … und Byte, der wie immer nicht stillhalten wollte. Auf dem Rahmen klebt etwas Tesafilm – als hätte jemand etwas dahinter befestigt.',
+        onClose: () => {
+          flag('frameMoved');
+          moveFrame(false);
+          say('Moment – da steckt was hinter dem Rahmen.', 4);
+        },
+      });
     },
   });
   function moveFrame(instant) {
@@ -243,9 +253,9 @@ export function setupStory(game) {
     id: 'smallKey', priority: 2,
     prompt: () => (F.tackleOpen && !state.items.smallKey ? 'Kleinen Schlüssel nehmen' : null),
     use: () => {
+      inspect(R.smallKey, { kicker: 'Gegenstand', title: 'Kleiner Messingschlüssel', size: 0.9, text: 'Zu klein für eine Tür … eher für eine Schublade. In den Griff ist ein „E“ geritzt.' });
       R.smallKey.visible = false;
       giveItem('smallKey', 'Kleiner Messingschlüssel erhalten');
-      say('Ein kleiner Messingschlüssel. Zu klein für eine Tür … eher für eine Schublade.', 4.5);
       game.autosave();
     },
   });
@@ -292,6 +302,7 @@ export function setupStory(game) {
     use: () => ui.openKeypad((ok) => {
       if (!ok) return;
       flag('safeOpen'); openSafe(false);
+      if ((state.stats.safeTries || 0) <= 1) game.progress.unlock('safe1');
       game.autosave();
     }),
   });
@@ -304,9 +315,9 @@ export function setupStory(game) {
     id: 'hw', priority: 2,
     prompt: () => (F.safeOpen && R.wardrobe.open && !state.items.hw ? 'Hardware-Wallet nehmen' : null),
     use: () => {
+      inspect(R.hwWallet, { kicker: 'Gegenstand', title: 'Hardware-Wallet', text: 'Ein kleines Gerät, kaum größer als ein Feuerzeug. Das Display zeigt nur: „Seed eingeben (12 Wörter)“. Hier drin liegt Elias’ Vermögen – oder zumindest der Schlüssel dazu.' });
       R.hwWallet.visible = false;
       giveItem('hw', 'Hardware-Wallet erhalten');
-      say('Eine Hardware-Wallet. Das Display zeigt nur: „Seed eingeben“.', 4.5);
       game.autosave();
     },
   });
@@ -377,6 +388,8 @@ export function setupStory(game) {
       game.flash(0.15);
       say('Licht! Er läuft. Jetzt zum Computer im Arbeitszimmer.', 4.5);
       audio.setMusic('explore2');
+      game.progress.unlock('power');
+      setTimeout(() => { if (!F.messageHeard) say('Da blinkt etwas im Wohnzimmer … der Anrufbeantworter?', 4); }, 9000);
     }
     setPowerVisuals(true, instant);
     updateFridgeLight();
@@ -435,6 +448,70 @@ export function setupStory(game) {
     R.car.headMat.emissiveIntensity = on ? 4 : 0.05;
   }
 
+  // ---------- Anrufbeantworter ----------
+  const AM = R.answering;
+  let playingMsg = false;
+  def(AM.hit, {
+    id: 'answering', range: 3,
+    prompt: () => (playingMsg ? null : !F.power ? 'Anrufbeantworter' : F.messageHeard ? 'Nachricht erneut abspielen' : 'Neue Nachricht abspielen'),
+    use: () => {
+      if (!F.power) { audio.tone({ type: 'square', freq: 160, dur: 0.05, gain: 0.03 }); say('Das Display ist dunkel. Ohne Strom keine Nachrichten.', 3.5); return; }
+      playMessage();
+    },
+  });
+  function playMessage() {
+    playingMsg = true;
+    audio.thump(0.2);
+    setTimeout(() => audio.machineBeep(), 250);
+    let t = 0.9;
+    const total = ANSWERING_MACHINE.reduce((a, l) => a + l.d, 0) + 0.5;
+    setTimeout(() => audio.tape(total), 700);
+    ANSWERING_MACHINE.forEach((l) => {
+      const at = t;
+      setTimeout(() => { say(l.t, l.d + 0.3); if (!l.sys) audio.voice(l.d * 0.82); }, at * 1000);
+      t += l.d;
+    });
+    setTimeout(() => {
+      audio.machineBeep(true);
+      playingMsg = false;
+      if (!F.messageHeard) {
+        flag('messageHeard');
+        game.progress.unlock('message');
+        game.autosave();
+      }
+    }, (t + 0.3) * 1000);
+  }
+  story.updateMachine = (time) => {
+    const blink = F.power && !F.messageHeard && !playingMsg ? (Math.sin(time * 6) > 0 ? 3 : 0) : F.power ? (playingMsg ? 3 : 0.6) : 0;
+    AM.ledMat.emissiveIntensity = blink;
+  };
+
+  // ---------- Polaroids ----------
+  for (const p of R.polaroids) {
+    def(p.mesh, {
+      id: 'polaroid_' + p.id, priority: 1,
+      prompt: () => (!state.memories.includes(p.id) ? 'Polaroid ansehen' : null),
+      use: () => showMemory(p.memory, true),
+    });
+  }
+  function showMemory(m, fresh) {
+    inspect(polaroidDisplay(m), {
+      fresh: true, kicker: fresh ? `Erinnerung · ${state.memories.length + 1} von ${MEMORIES.length}` : 'Erinnerung',
+      title: m.title, text: m.text, tilt: -0.25, size: 1.05,
+      onClose: () => {
+        if (!fresh || state.memories.includes(m.id)) return;
+        state.memories.push(m.id);
+        const p = R.polaroids.find((x) => x.id === m.id);
+        if (p) p.mesh.visible = false;
+        audio.stinger('memory');
+        ui.toast(`Erinnerung gefunden: ${m.title}`, 'item');
+        game.progress.checkMemories();
+        game.autosave();
+      },
+    });
+  }
+  story.showMemory = showMemory;
+
   // ---------- Ziele ----------
   story.objective = () => {
     if (!F.letter) return { key: 'mail', text: 'Sieh im Briefkasten an der Einfahrt nach', marker: R.mailbox.pos };
@@ -453,13 +530,17 @@ export function setupStory(game) {
       if (!state.items.hw) parts.push('Finde die Hardware-Wallet');
       return { key: 'collect' + n + (state.items.hw ? 'h' : ''), text: parts.join(' · '), marker: null, collect: true };
     }
-    return { key: 'restore', text: 'Stelle die Wallet am Computer wieder her', marker: R.pc.pos };
+    if (!F.restored) return { key: 'restore', text: 'Stelle die Wallet am Computer wieder her', marker: R.pc.pos };
+    return { key: 'porch', text: 'Geh vor die Hütte und sieh nach oben', marker: story.porchPos };
   };
+  story.porchPos = new THREE.Vector3(0, 1.6, 12);
   story.sideObjectives = () => [
     { text: `Seed-Wörter gefunden: ${wordsFound()}/12`, done: wordsFound() === 12 },
     { text: 'Hardware-Wallet finden', done: !!state.items.hw },
     { text: 'Optional: Kamin anzünden', done: !!F.fire },
     { text: 'Optional: Alle Tagebuchseiten lesen', done: !!(F.diary1 && F.diary2) },
+    { text: 'Optional: Die Nachricht auf dem Anrufbeantworter anhören', done: !!F.messageHeard },
+    { text: `Optional: Polaroids finden (${state.memories.length}/${MEMORIES.length})`, done: state.memories.length === MEMORIES.length },
   ];
 
   let lastKey = null;
@@ -481,6 +562,7 @@ export function setupStory(game) {
     { key: 't_shed', test: (p) => world.zoneAt(p.x, p.z) === 'shed', run: () => say('Elias’ Werkstatt. Hier hat er ganze Nächte verbracht.', 4) },
     { key: 't_lake', test: (p) => Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r + 4, run: () => say('Der See ist komplett zugefroren. Hier haben wir früher Eisstock geschossen.', 5) },
     { key: 't_dog', test: (p) => Math.hypot(p.x - DOGHOUSE.x, p.z - DOGHOUSE.z) < 3.2, run: () => say('Bytes Hütte. Sie steht immer noch.', 3.5) },
+    { key: 't_lakeMid', test: (p) => Math.hypot(p.x - LAKE.x, p.z - LAKE.z) < LAKE.r * 0.22, run: () => { say('Mitten auf dem See. Das Eis knackt … aber es hält. Elias wäre stolz. Oder entsetzt.', 5); audio.noise({ dur: 0.5, type: 'bandpass', freq: 300, freqEnd: 120, gain: 0.25 }); game.progress.unlock('lake'); } },
   ];
   story.update = (p) => {
     for (const t of thoughts) if (!F[t.key] && t.test(p)) { F[t.key] = true; t.run(); }
@@ -510,6 +592,7 @@ export function setupStory(game) {
     if (F.jerryTaken || F.fueled) R.car.jerry.visible = false;
     if (F.lightsOff) setHeadlights(false);
     for (let n = 1; n <= 12; n++) if (state.words[n - 1] && R[`card${n}`]) R[`card${n}`].visible = false;
+    for (const p of R.polaroids) p.mesh.visible = !state.memories.includes(p.id);
     if (F.power) powerOn(true);
     story.refresh(true);
   };

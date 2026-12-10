@@ -361,3 +361,98 @@ body.touch .keypad-hint { font-size: 0; }
 body.touch .keypad-hint::after { content: 'Abbrechen'; font-size: 0.85rem; }
 body.touch .pc-hint { font-size: 0; }
 body.touch .pc-hint::after { content: 'Computer verlassen'; font-size: 0.85rem; }
+
+/* ---------- Detailansicht ---------- */
+.screen.modal.inspect { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: flex-end; justify-content: center; touch-action: none; cursor: grab; }
+.screen.modal.inspect:active { cursor: grabbing; }
+.inspect-panel { width: min(640px, calc(100vw - 32px)); margin-bottom: max(28px, env(safe-area-inset-bottom)); text-align: center; animation: slideUp 0.5s ease both; cursor: default; }
+.inspect-kicker { font-size: 0.66rem; letter-spacing: 0.36em; text-transform: uppercase; color: var(--accent); margin-bottom: 0.5rem; }
+.inspect-title { font-family: var(--serif); font-size: 2rem; font-weight: 600; letter-spacing: 0.04em; text-shadow: 0 2px 20px #000; }
+.inspect-text { margin: 0.8rem auto 0; max-width: 560px; line-height: 1.6; color: var(--ink-dim); font-size: 0.98rem; text-shadow: 0 1px 10px #000; }
+.inspect-actions { margin-top: 1.2rem; }
+.inspect-hint { margin-top: 0.9rem; font-size: 0.68rem; letter-spacing: 0.14em; color: var(--ink-mute); text-transform: uppercase; }
+
+/* ---------- Erfolge ---------- */
+.ach-count { font-size: 0.8rem; color: var(--ink-dim); margin-bottom: 1rem; letter-spacing: 0.08em; }
+.ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.7rem; }
+.ach-item { display: flex; gap: 0.8rem; align-items: center; padding: 0.8rem 0.9rem; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, 0.02); opacity: 0.45; filter: grayscale(1); }
+.ach-item.on { opacity: 1; filter: none; border-color: rgba(232, 165, 75, 0.45); background: rgba(232, 165, 75, 0.06); }
+.ach-item .i { font-size: 1.5rem; width: 2rem; text-align: center; }
+.ach-item .t { font-weight: 600; font-size: 0.9rem; }
+.ach-item .d { font-size: 0.78rem; color: var(--ink-dim); margin-top: 0.15rem; line-height: 1.35; }
+.ach-toast { position: absolute; left: 50%; top: 84px; transform: translate(-50%, -20px); display: flex; gap: 0.9rem; align-items: center; padding: 0.8rem 1.4rem 0.8rem 1rem; background: linear-gradient(180deg, rgba(30, 24, 14, 0.92), rgba(14, 12, 9, 0.92)); border: 1px solid rgba(232, 165, 75, 0.55); border-radius: 4px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 30px rgba(232, 165, 75, 0.15); opacity: 0; pointer-events: none; transition: opacity 0.5s, transform 0.5s; min-width: 280px; }
+.ach-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.ach-ic { font-size: 1.8rem; width: 2.4rem; text-align: center; }
+.ach-k { font-size: 0.62rem; letter-spacing: 0.32em; text-transform: uppercase; color: var(--accent); }
+.ach-t { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; margin-top: 0.1rem; }
+.ach-d { font-size: 0.76rem; color: var(--ink-dim); }
+
+/* ---------- Hinweise im Notizbuch ---------- */
+.hint-row { padding: 0.7rem 0; border-top: 1px solid var(--line); }
+.hint-row:first-of-type { border-top: 0; }
+.hint-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.hint-head .l { font-weight: 600; font-size: 0.9rem; }
+.hint-btn { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 0.4rem 0.8rem; border: 1px solid var(--line); border-radius: 3px; color: var(--accent-2); }
+.hint-btn:hover, .hint-btn:focus-visible { border-color: var(--accent); background: rgba(232, 165, 75, 0.1); outline: none; }
+.hint-btn[disabled] { opacity: 0.35; pointer-events: none; }
+.hint-tiers { margin-top: 0.45rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.hint-tiers div { font-size: 0.86rem; color: var(--ink-dim); line-height: 1.45; padding-left: 0.9rem; border-left: 2px solid rgba(232, 165, 75, 0.4); }
+.hint-tiers div.sol { border-left-color: var(--accent); color: var(--ink); }
+
+/* ---------- Erinnerungen ---------- */
+.mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+.mem-card { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.6rem; border-radius: 4px; transition: background 0.2s; }
+.mem-card:hover, .mem-card:focus-visible { background: rgba(255, 255, 255, 0.05); outline: none; }
+.mem-card img, .mem-card .ph { width: 120px; height: 145px; border-radius: 2px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); transform: rotate(-2deg); }
+.mem-card:nth-child(2n) img { transform: rotate(2.5deg); }
+.mem-card .ph { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); box-shadow: none; color: var(--ink-mute); font-size: 2rem; }
+.mem-card .t { font-size: 0.82rem; font-weight: 600; text-align: center; }
+.mem-card .d { font-size: 0.72rem; color: var(--ink-mute); }
+
+/* ---------- Hochformat ---------- */
+#rotate { z-index: 90; background: #07090d; align-items: center; justify-content: center; text-align: center; }
+.rotate-inner { padding: 24px; }
+.rotate-icon { font-size: 3.4rem; color: var(--accent); animation: spinHint 2.4s ease-in-out infinite; }
+@keyframes spinHint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+.rotate-title { font-family: var(--serif); font-size: 1.8rem; margin-top: 1rem; }
+.rotate-text { color: var(--ink-dim); margin: 0.6rem 0 1.6rem; }
+
+/* ---------- Touch / iPad ---------- */
+#touch .t-btns .t-use.ready { background: rgba(232,165,75,0.32); border-color: rgba(232,165,75,0.85); box-shadow: 0 0 22px rgba(232,165,75,0.35); animation: usePulse 1.6s ease-in-out infinite; }
+@keyframes usePulse { 50% { box-shadow: 0 0 34px rgba(232,165,75,0.55); } }
+#touch .t-stick.sprint { border-color: rgba(232,165,75,0.8); }
+#touch .t-stick.sprint .t-knob { background: rgba(232,165,75,0.55); }
+body.touch, body.touch * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+body.touch input { -webkit-user-select: text; user-select: text; }
+html, body { overscroll-behavior: none; }
+body.touch .tabs button { padding: 0.75rem 1.1rem; }
+body.touch .hint-btn { padding: 0.7rem 1rem; font-size: 0.8rem; }
+body.touch .panel-actions button, body.touch .menu-list button { min-height: 48px; }
+body.touch .inspect-hint { display: none; }
+body.touch .inspect-actions .btn-primary { padding: 0.95rem 2.6rem; font-size: 1rem; }
+body.touch #ach-toast { top: calc(70px + env(safe-area-inset-top)); }
+.fs-btn { position: fixed; right: calc(16px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); z-index: 60; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(10,13,19,0.5); color: var(--ink); font-size: 1.2rem; display: none; }
+body.can-fs .fs-btn.menu-only { display: block; }
+.ctx-lost { z-index: 95; background: #07090d; align-items: center; justify-content: center; text-align: center; }
+@media (min-aspect-ratio: 13/10) {
+  .screen.modal.inspect { justify-content: flex-end; align-items: center; }
+  .inspect-panel { width: min(440px, 40vw); margin: 0 max(5vw, env(safe-area-inset-right)) 0 0; text-align: left; padding: 1.6rem 1.8rem; background: linear-gradient(90deg, rgba(6,8,12,0), rgba(6,8,12,0.55) 18%); border-left: 1px solid rgba(232,165,75,0.25); }
+  .inspect-title { font-size: 2.2rem; }
+  .inspect-text { margin-left: 0; }
+}
+#hud { transition: opacity 0.35s; }
+body.inspecting #hud > *:not(#ach-toast), body.inspecting #touch { opacity: 0 !important; pointer-events: none; }
+body.cinematic #hud > *:not(#subtitle):not(#ach-toast) { opacity: 0 !important; transition: opacity 1.2s; }
+body.cinematic #crosshair, body.cinematic #prompt, body.cinematic #marker { display: none; }
+/* Kinobalken im Finale */
+body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 15; transition: height 2.2s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+body::before { top: 0; } body::after { bottom: 0; }
+body.cinematic::before, body.cinematic::after { height: 9vh; }
+body.cinematic #subtitle { bottom: calc(9vh + 18px); }
+/* Notizbuch-Kopf: Reiter einzeilig und bei Bedarf horizontal scrollbar */
+.journal-head { flex-wrap: nowrap; gap: 1.2rem; }
+.journal-head .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1 1 auto; }
+.journal-head .tabs::-webkit-scrollbar { display: none; }
+.journal-head .tabs button { white-space: nowrap; flex: 0 0 auto; }
+body.touch .journal-head .tabs button { padding: 0.75rem 0.8rem; }
+@media (max-width: 760px) { .journal-head h2 { display: none; } }

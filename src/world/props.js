@@ -33,6 +33,8 @@ export function updateSparkles(t, camPos) {
     sp.getWorldPosition(_v);
     const d = _v.distanceTo(camPos);
     const vis = d < 6.5 ? 1 - Math.max(0, (d - 3.5) / 3) : 0;
+    sp.visible = vis > 0;
+    if (!sp.visible) continue;
     const pulse = Math.pow(Math.max(0, Math.sin(t * 2.2 + sp.userData.phase)), 6);
     sp.material.opacity = vis * (0.12 + pulse * 0.75);
     sp.scale.setScalar(sp.userData.base * (0.6 + pulse * 0.6));
@@ -43,7 +45,7 @@ export function updateSparkles(t, camPos) {
 // Seed-Wort-Karte
 export function makeCard(n) {
   const mat = new THREE.MeshStandardMaterial({ map: wordCardTexture(n), roughness: 0.85 });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.003, 0.087), [mat, mat, mat, mat, mat, mat]);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.003, 0.087), mat);
   m.castShadow = true;
   m.name = `card${n}`;
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.18), new THREE.MeshBasicMaterial({ visible: false }));
@@ -68,8 +70,7 @@ export function makeNote(title = '', w = 0.2, d = 0.27, tone = '#efe6d2') {
     }
   });
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
-  const side = new THREE.MeshStandardMaterial({ color: 0xe5dcc5, roughness: 0.9 });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.004, d), [side, side, mat, side, side, side]);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.004, d), mat);
   m.castShadow = true;
   const hit = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.08, d + 0.1), new THREE.MeshBasicMaterial({ visible: false }));
   m.add(hit);

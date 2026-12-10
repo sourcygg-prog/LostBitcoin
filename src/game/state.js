@@ -13,6 +13,10 @@ export function newState() {
     words: Array(12).fill(false),
     items: {},
     notes: [],
+    hints: {},          // Hinweis-Schlüssel → aufgedeckte Stufe
+    hintCount: 0,
+    memories: [],       // gefundene Polaroids
+    stats: { safeTries: 0, passTries: 0 },
     player: null,
     time: 0,
     savedAt: null,
@@ -31,6 +35,11 @@ function assignState(src) {
   w.forEach((v) => state.words.push(!!v));
   state.notes.length = 0;
   (Array.isArray(src.notes) ? src.notes : []).forEach((n) => state.notes.push(n));
+  clear(state.hints); Object.assign(state.hints, src.hints || {});
+  state.hintCount = src.hintCount || 0;
+  state.memories.length = 0;
+  (Array.isArray(src.memories) ? src.memories : []).forEach((m) => state.memories.push(m));
+  clear(state.stats); Object.assign(state.stats, { safeTries: 0, passTries: 0 }, src.stats || {});
   state.player = src.player || null;
   state.time = src.time || 0;
   state.savedAt = src.savedAt || null;
@@ -73,6 +82,7 @@ export const defaultSettings = {
   master: 0.8, music: 0.55, sfx: 0.9,
   sensitivity: 1.0, invertY: false, fov: 72,
   headBob: true, markers: true, showFps: false, subtitles: true,
+  autoHints: true, touchSensitivity: 1.0, dynamicRes: true,
 };
 export const settings = { ...defaultSettings };
 
@@ -81,4 +91,14 @@ export function loadSettings() {
   if (raw) { try { Object.assign(settings, JSON.parse(raw)); } catch (e) { /* ignoriert */ } }
   return settings;
 }
+// ---------- Erfolge (spielstandübergreifend) ----------
+const ACH_KEY = 'zwoelfwoerter.achievements.v1';
+export const achievements = {};
+export function loadAchievements() {
+  const raw = safeStorage(() => localStorage.getItem(ACH_KEY));
+  if (raw) { try { Object.assign(achievements, JSON.parse(raw)); } catch (e) { /* ignoriert */ } }
+  return achievements;
+}
+export function saveAchievements() { safeStorage(() => localStorage.setItem(ACH_KEY, JSON.stringify(achievements))); }
+
 export function saveSettings() { safeStorage(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))); }
