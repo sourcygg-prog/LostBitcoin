@@ -348,6 +348,7 @@ class Game {
       if (hasSave() && !(await ui.confirm('Neues Spiel?', 'Dein bisheriger Spielstand wird überschrieben.'))) return;
       deleteSave(); resetState(); this.startGame(false);
     } else if (a === 'settings') ui.openSettings();
+    else if (a === 'achievements') ui.openAchievements();
     else if (a === 'controls') ui.push('#controls');
     else if (a === 'credits') ui.push('#credits');
   }
